@@ -265,6 +265,256 @@ const DEMO_ENTITIES = {
         mentions: 22100, avgLikes: 1690, commentRatio: 81, shareAmp: 85, velocity: 88, sentiment: 73, ugc: 90, reach: 89,
         drivers: { speed: 82, aesthetic: 92, value: 79, quality: 90, service: 83 },
         platforms: { tiktok: 51, instagram: 37, facebook: 12 }
+    },
+
+    /* ---- added brands (not measured) ---- */
+    'angels burger': {
+        name: "Angel's Burger", type: 'brand', peer: 'Jollibee', skuSample: 'Double Burger',
+        mentions: 5200, avgLikes: 410, commentRatio: 64, shareAmp: 63, velocity: 75, sentiment: 57, ugc: 68, reach: 70,
+        drivers: { speed: 90, aesthetic: 58, value: 96, quality: 71, service: 66 },
+        platforms: { tiktok: 45, instagram: 16, facebook: 39 }
+    },
+    'andoks': {
+        name: "Andok's", type: 'brand', peer: 'Mang Inasal', skuSample: 'Litson Manok',
+        mentions: 6800, avgLikes: 500, commentRatio: 67, shareAmp: 72, velocity: 74, sentiment: 63, ugc: 74, reach: 79,
+        drivers: { speed: 80, aesthetic: 61, value: 91, quality: 84, service: 72 },
+        platforms: { tiktok: 40, instagram: 18, facebook: 42 }
+    },
+    'maxs restaurant': {
+        name: "Max's Restaurant", type: 'brand', peer: 'Jollibee', skuSample: 'Sarap-To-The-Bones Chicken',
+        mentions: 4900, avgLikes: 420, commentRatio: 69, shareAmp: 65, velocity: 66, sentiment: 70, ugc: 68, reach: 72,
+        drivers: { speed: 72, aesthetic: 68, value: 83, quality: 89, service: 80 },
+        platforms: { tiktok: 33, instagram: 20, facebook: 47 }
+    },
+    'goldilocks': {
+        name: 'Goldilocks', type: 'brand', peer: 'Red Ribbon', skuSample: 'Bibingka',
+        mentions: 6100, avgLikes: 460, commentRatio: 68, shareAmp: 70, velocity: 68, sentiment: 73, ugc: 72, reach: 78,
+        drivers: { speed: 74, aesthetic: 70, value: 88, quality: 86, service: 79 },
+        platforms: { tiktok: 36, instagram: 22, facebook: 42 }
+    },
+    'red ribbon': {
+        name: 'Red Ribbon', type: 'brand', peer: 'Goldilocks', skuSample: 'Black Forest Cake',
+        mentions: 7300, avgLikes: 560, commentRatio: 70, shareAmp: 73, velocity: 71, sentiment: 75, ugc: 76, reach: 81,
+        drivers: { speed: 76, aesthetic: 77, value: 84, quality: 89, service: 83 },
+        platforms: { tiktok: 38, instagram: 26, facebook: 36 }
+    },
+    'zus coffee': {
+        name: 'ZUS Coffee', type: 'brand', peer: 'KKOPI', skuSample: 'Iced Spanish Latte',
+        mentions: 10400, avgLikes: 860, commentRatio: 85, shareAmp: 81, velocity: 92, sentiment: 72, ugc: 86, reach: 84,
+        drivers: { speed: 90, aesthetic: 84, value: 93, quality: 82, service: 87 },
+        platforms: { tiktok: 52, instagram: 32, facebook: 16 }
+    },
+    'serenitea': {
+        name: 'Serenitea', type: 'brand', peer: 'KKOPI', skuSample: 'Hokkaido Milk Tea',
+        mentions: 5600, avgLikes: 470, commentRatio: 77, shareAmp: 70, velocity: 69, sentiment: 68, ugc: 76, reach: 73,
+        drivers: { speed: 78, aesthetic: 83, value: 80, quality: 86, service: 82 },
+        platforms: { tiktok: 42, instagram: 36, facebook: 22 }
+    },
+    'bos coffee': {
+        name: "Bo's Coffee", type: 'brand', peer: 'Coffee Project', skuSample: 'Brewed Arabica',
+        mentions: 4200, avgLikes: 380, commentRatio: 74, shareAmp: 66, velocity: 64, sentiment: 71, ugc: 71, reach: 68,
+        drivers: { speed: 73, aesthetic: 79, value: 81, quality: 90, service: 84 },
+        platforms: { tiktok: 35, instagram: 34, facebook: 31 }
+    },
+    'tim hortons': {
+        name: 'Tim Hortons', type: 'brand', peer: 'Starbucks', skuSample: 'French Vanilla Latte',
+        mentions: 8900, avgLikes: 720, commentRatio: 76, shareAmp: 78, velocity: 81, sentiment: 65, ugc: 82, reach: 86,
+        drivers: { speed: 86, aesthetic: 80, value: 85, quality: 84, service: 83 },
+        platforms: { tiktok: 44, instagram: 33, facebook: 23 }
+    },
+    'careline': {
+        name: 'Careline', type: 'brand', peer: 'Ever Bilena', skuSample: 'Lip and Cheek Tint',
+        mentions: 5400, avgLikes: 460, commentRatio: 82, shareAmp: 72, velocity: 76, sentiment: 70, ugc: 80, reach: 74,
+        drivers: { speed: 76, aesthetic: 84, value: 92, quality: 79, service: 81 },
+        platforms: { tiktok: 53, instagram: 35, facebook: 12 }
+    },
+    'ever bilena': {
+        name: 'Ever Bilena', type: 'brand', peer: 'Careline', skuSample: 'Lip Liner',
+        mentions: 6800, avgLikes: 540, commentRatio: 79, shareAmp: 74, velocity: 73, sentiment: 71, ugc: 82, reach: 78,
+        drivers: { speed: 75, aesthetic: 80, value: 94, quality: 78, service: 83 },
+        platforms: { tiktok: 50, instagram: 34, facebook: 16 }
+    },
+    'blk cosmetics': {
+        name: 'BLK Cosmetics', type: 'brand', peer: 'Sunnies Face', skuSample: 'All-Day Liquid Foundation',
+        mentions: 7100, avgLikes: 620, commentRatio: 84, shareAmp: 75, velocity: 79, sentiment: 77, ugc: 84, reach: 77,
+        drivers: { speed: 74, aesthetic: 90, value: 87, quality: 85, service: 84 },
+        platforms: { tiktok: 49, instagram: 41, facebook: 10 }
+    },
+    'happy skin': {
+        name: 'Happy Skin', type: 'brand', peer: 'Maybelline', skuSample: 'Shut Up & Kiss Me Lippie',
+        mentions: 6200, avgLikes: 550, commentRatio: 83, shareAmp: 73, velocity: 75, sentiment: 76, ugc: 82, reach: 76,
+        drivers: { speed: 73, aesthetic: 88, value: 86, quality: 86, service: 85 },
+        platforms: { tiktok: 47, instagram: 42, facebook: 11 }
+    },
+    'cetaphil': {
+        name: 'Cetaphil', type: 'brand', peer: 'Nivea', skuSample: 'Gentle Skin Cleanser',
+        mentions: 12600, avgLikes: 940, commentRatio: 87, shareAmp: 82, velocity: 74, sentiment: 78, ugc: 87, reach: 89,
+        drivers: { speed: 70, aesthetic: 71, value: 84, quality: 94, service: 86 },
+        platforms: { tiktok: 41, instagram: 38, facebook: 21 }
+    },
+    'nivea': {
+        name: 'Nivea', type: 'brand', peer: 'Cetaphil', skuSample: 'Soft Light Moisturizer',
+        mentions: 13400, avgLikes: 980, commentRatio: 84, shareAmp: 80, velocity: 72, sentiment: 74, ugc: 85, reach: 90,
+        drivers: { speed: 71, aesthetic: 73, value: 89, quality: 88, service: 84 },
+        platforms: { tiktok: 39, instagram: 36, facebook: 25 }
+    },
+    'huawei': {
+        name: 'Huawei', type: 'brand', peer: 'Xiaomi', skuSample: 'Nova 13',
+        mentions: 17400, avgLikes: 1260, commentRatio: 74, shareAmp: 76, velocity: 77, sentiment: 62, ugc: 83, reach: 87,
+        drivers: { speed: 82, aesthetic: 89, value: 84, quality: 88, service: 78 },
+        platforms: { tiktok: 46, instagram: 30, facebook: 24 }
+    },
+    'infinix': {
+        name: 'Infinix', type: 'brand', peer: 'Tecno', skuSample: 'Hot 50 Pro',
+        mentions: 9800, avgLikes: 720, commentRatio: 71, shareAmp: 70, velocity: 86, sentiment: 64, ugc: 78, reach: 80,
+        drivers: { speed: 87, aesthetic: 80, value: 95, quality: 76, service: 75 },
+        platforms: { tiktok: 56, instagram: 25, facebook: 19 }
+    },
+    'tecno': {
+        name: 'Tecno', type: 'brand', peer: 'Infinix', skuSample: 'Camon 30',
+        mentions: 7600, avgLikes: 590, commentRatio: 69, shareAmp: 68, velocity: 84, sentiment: 63, ugc: 75, reach: 77,
+        drivers: { speed: 86, aesthetic: 78, value: 94, quality: 75, service: 74 },
+        platforms: { tiktok: 57, instagram: 23, facebook: 20 }
+    },
+    'jbl': {
+        name: 'JBL', type: 'brand', peer: 'Sony', skuSample: 'Tune 770NC',
+        mentions: 11200, avgLikes: 860, commentRatio: 80, shareAmp: 79, velocity: 78, sentiment: 70, ugc: 86, reach: 85,
+        drivers: { speed: 84, aesthetic: 82, value: 87, quality: 88, service: 83 },
+        platforms: { tiktok: 48, instagram: 35, facebook: 17 }
+    },
+    'puma': {
+        name: 'Puma', type: 'brand', peer: 'Nike', skuSample: 'Suede Classic',
+        mentions: 19800, avgLikes: 1420, commentRatio: 80, shareAmp: 83, velocity: 84, sentiment: 69, ugc: 89, reach: 91,
+        drivers: { speed: 83, aesthetic: 90, value: 82, quality: 88, service: 84 },
+        platforms: { tiktok: 50, instagram: 37, facebook: 13 }
+    },
+
+    /* ---- added products (not measured) ---- */
+    'iphone 15': {
+        name: 'iPhone 15', type: 'product', parentBrand: 'Apple', peer: 'Galaxy A56',
+        mentions: 22600, avgLikes: 1580, commentRatio: 84, shareAmp: 87, velocity: 80, sentiment: 62, ugc: 91, reach: 92,
+        drivers: { speed: 88, aesthetic: 93, value: 60, quality: 92, service: 85 },
+        platforms: { tiktok: 46, instagram: 39, facebook: 15 }
+    },
+    'galaxy a56': {
+        name: 'Galaxy A56', type: 'product', parentBrand: 'Samsung', peer: 'iPhone 15',
+        mentions: 13300, avgLikes: 980, commentRatio: 79, shareAmp: 78, velocity: 83, sentiment: 68, ugc: 84, reach: 85,
+        drivers: { speed: 86, aesthetic: 85, value: 90, quality: 86, service: 81 },
+        platforms: { tiktok: 49, instagram: 32, facebook: 19 }
+    },
+    'redmi note 13 pro': {
+        name: 'Redmi Note 13 Pro', type: 'product', parentBrand: 'Xiaomi', peer: 'Realme C75',
+        mentions: 15100, avgLikes: 1080, commentRatio: 80, shareAmp: 81, velocity: 82, sentiment: 65, ugc: 85, reach: 83,
+        drivers: { speed: 88, aesthetic: 82, value: 95, quality: 82, service: 79 },
+        platforms: { tiktok: 55, instagram: 27, facebook: 18 }
+    },
+    'realme c75': {
+        name: 'Realme C75', type: 'product', parentBrand: 'Realme', peer: 'Redmi Note 13 Pro',
+        mentions: 9200, avgLikes: 690, commentRatio: 76, shareAmp: 74, velocity: 85, sentiment: 67, ugc: 80, reach: 79,
+        drivers: { speed: 85, aesthetic: 79, value: 96, quality: 79, service: 78 },
+        platforms: { tiktok: 57, instagram: 24, facebook: 19 }
+    },
+    'oppo reno 12': {
+        name: 'Oppo Reno 12', type: 'product', parentBrand: 'Oppo', peer: 'Vivo V40',
+        mentions: 10700, avgLikes: 790, commentRatio: 78, shareAmp: 77, velocity: 81, sentiment: 66, ugc: 83, reach: 82,
+        drivers: { speed: 84, aesthetic: 88, value: 87, quality: 84, service: 80 },
+        platforms: { tiktok: 50, instagram: 31, facebook: 19 }
+    },
+    'vivo v40': {
+        name: 'Vivo V40', type: 'product', parentBrand: 'Vivo', peer: 'Oppo Reno 12',
+        mentions: 9800, avgLikes: 720, commentRatio: 77, shareAmp: 76, velocity: 80, sentiment: 68, ugc: 82, reach: 81,
+        drivers: { speed: 83, aesthetic: 87, value: 88, quality: 83, service: 79 },
+        platforms: { tiktok: 51, instagram: 30, facebook: 19 }
+    },
+    'huawei nova 13': {
+        name: 'Huawei Nova 13', type: 'product', parentBrand: 'Huawei', peer: 'Redmi Note 14',
+        mentions: 11600, avgLikes: 840, commentRatio: 75, shareAmp: 76, velocity: 78, sentiment: 63, ugc: 81, reach: 80,
+        drivers: { speed: 83, aesthetic: 90, value: 83, quality: 87, service: 77 },
+        platforms: { tiktok: 48, instagram: 29, facebook: 23 }
+    },
+    'infinix hot 50 pro': {
+        name: 'Infinix Hot 50 Pro', type: 'product', parentBrand: 'Infinix', peer: 'Tecno Camon 30',
+        mentions: 8100, avgLikes: 610, commentRatio: 72, shareAmp: 71, velocity: 87, sentiment: 64, ugc: 78, reach: 77,
+        drivers: { speed: 88, aesthetic: 81, value: 95, quality: 76, service: 74 },
+        platforms: { tiktok: 58, instagram: 24, facebook: 18 }
+    },
+    'tecno camon 30': {
+        name: 'Tecno Camon 30', type: 'product', parentBrand: 'Tecno', peer: 'Infinix Hot 50 Pro',
+        mentions: 6800, avgLikes: 520, commentRatio: 70, shareAmp: 69, velocity: 84, sentiment: 62, ugc: 76, reach: 75,
+        drivers: { speed: 86, aesthetic: 79, value: 94, quality: 75, service: 73 },
+        platforms: { tiktok: 57, instagram: 23, facebook: 20 }
+    },
+    'macbook air m3': {
+        name: 'MacBook Air M3', type: 'product', parentBrand: 'Apple', peer: 'Galaxy Tab S9',
+        mentions: 16900, avgLikes: 1210, commentRatio: 85, shareAmp: 86, velocity: 79, sentiment: 74, ugc: 89, reach: 88,
+        drivers: { speed: 91, aesthetic: 94, value: 66, quality: 93, service: 86 },
+        platforms: { tiktok: 43, instagram: 38, facebook: 19 }
+    },
+    'galaxy tab s9': {
+        name: 'Galaxy Tab S9', type: 'product', parentBrand: 'Samsung', peer: 'MacBook Air M3',
+        mentions: 8400, avgLikes: 640, commentRatio: 80, shareAmp: 77, velocity: 75, sentiment: 71, ugc: 82, reach: 80,
+        drivers: { speed: 87, aesthetic: 86, value: 79, quality: 89, service: 82 },
+        platforms: { tiktok: 45, instagram: 33, facebook: 22 }
+    },
+    'sony wh-ch720n': {
+        name: 'Sony WH-CH720N', type: 'product', parentBrand: 'Sony', peer: 'JBL Tune 770NC',
+        mentions: 5900, avgLikes: 470, commentRatio: 82, shareAmp: 74, velocity: 76, sentiment: 72, ugc: 81, reach: 78,
+        drivers: { speed: 84, aesthetic: 81, value: 83, quality: 89, service: 81 },
+        platforms: { tiktok: 46, instagram: 35, facebook: 19 }
+    },
+    'jbl tune 770nc': {
+        name: 'JBL Tune 770NC', type: 'product', parentBrand: 'JBL', peer: 'Sony WH-CH720N',
+        mentions: 6100, avgLikes: 490, commentRatio: 79, shareAmp: 75, velocity: 78, sentiment: 70, ugc: 82, reach: 79,
+        drivers: { speed: 84, aesthetic: 80, value: 88, quality: 85, service: 82 },
+        platforms: { tiktok: 49, instagram: 32, facebook: 19 }
+    },
+    'nike pegasus 41': {
+        name: 'Nike Pegasus 41', type: 'product', parentBrand: 'Nike', peer: 'Puma Velocity Nitro 3',
+        mentions: 12500, avgLikes: 950, commentRatio: 81, shareAmp: 82, velocity: 84, sentiment: 71, ugc: 87, reach: 86,
+        drivers: { speed: 86, aesthetic: 88, value: 78, quality: 90, service: 83 },
+        platforms: { tiktok: 51, instagram: 38, facebook: 11 }
+    },
+    'puma velocity nitro 3': {
+        name: 'Puma Velocity Nitro 3', type: 'product', parentBrand: 'Puma', peer: 'Nike Pegasus 41',
+        mentions: 7400, avgLikes: 570, commentRatio: 78, shareAmp: 76, velocity: 80, sentiment: 73, ugc: 83, reach: 81,
+        drivers: { speed: 85, aesthetic: 84, value: 82, quality: 88, service: 82 },
+        platforms: { tiktok: 50, instagram: 36, facebook: 14 }
+    },
+    'adidas gazelle': {
+        name: 'Adidas Gazelle', type: 'product', parentBrand: 'Adidas', peer: 'Puma Suede Classic',
+        mentions: 18400, avgLikes: 1380, commentRatio: 83, shareAmp: 86, velocity: 87, sentiment: 72, ugc: 90, reach: 88,
+        drivers: { speed: 82, aesthetic: 93, value: 80, quality: 89, service: 84 },
+        platforms: { tiktok: 53, instagram: 36, facebook: 11 }
+    },
+    'puma suede classic': {
+        name: 'Puma Suede Classic', type: 'product', parentBrand: 'Puma', peer: 'Adidas Gazelle',
+        mentions: 9200, avgLikes: 700, commentRatio: 79, shareAmp: 78, velocity: 79, sentiment: 71, ugc: 84, reach: 82,
+        drivers: { speed: 81, aesthetic: 89, value: 85, quality: 87, service: 83 },
+        platforms: { tiktok: 50, instagram: 35, facebook: 15 }
+    },
+    'maybelline fit me foundation': {
+        name: 'Maybelline Fit Me Foundation', type: 'product', parentBrand: 'Maybelline', peer: 'Happy Skin Second Skin Foundation',
+        mentions: 13200, avgLikes: 1010, commentRatio: 84, shareAmp: 81, velocity: 82, sentiment: 69, ugc: 88, reach: 86,
+        drivers: { speed: 78, aesthetic: 88, value: 90, quality: 83, service: 79 },
+        platforms: { tiktok: 53, instagram: 36, facebook: 11 }
+    },
+    'happy skin second skin foundation': {
+        name: 'Happy Skin Second Skin Foundation', type: 'product', parentBrand: 'Happy Skin', peer: 'Maybelline Fit Me Foundation',
+        mentions: 7900, avgLikes: 610, commentRatio: 82, shareAmp: 75, velocity: 77, sentiment: 76, ugc: 83, reach: 80,
+        drivers: { speed: 76, aesthetic: 89, value: 85, quality: 86, service: 84 },
+        platforms: { tiktok: 49, instagram: 41, facebook: 10 }
+    },
+    'cetaphil moisturising cream': {
+        name: 'Cetaphil Moisturising Cream', type: 'product', parentBrand: 'Cetaphil', peer: 'Nivea Soft',
+        mentions: 11400, avgLikes: 870, commentRatio: 86, shareAmp: 80, velocity: 73, sentiment: 79, ugc: 85, reach: 84,
+        drivers: { speed: 71, aesthetic: 72, value: 86, quality: 94, service: 85 },
+        platforms: { tiktok: 42, instagram: 37, facebook: 21 }
+    },
+    'nivea soft': {
+        name: 'Nivea Soft', type: 'product', parentBrand: 'Nivea', peer: 'Cetaphil Moisturising Cream',
+        mentions: 10800, avgLikes: 820, commentRatio: 83, shareAmp: 78, velocity: 71, sentiment: 76, ugc: 84, reach: 83,
+        drivers: { speed: 72, aesthetic: 74, value: 89, quality: 88, service: 83 },
+        platforms: { tiktok: 41, instagram: 34, facebook: 25 }
     }
 };
 
