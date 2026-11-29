@@ -29,5 +29,7 @@ window.WST = window.WST || {};
     W.source = source;
     W.compare = compare;
     W.explain = explain;
-    W.domain = window.WSTDomain;
+    /* Keep the rules the other domain files already registered (map, country
+       counts) instead of replacing the whole object. */
+    W.domain = Object.assign(W.domain || {}, window.WSTDomain || {});
 })(window.WST);
