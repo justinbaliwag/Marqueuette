@@ -9,35 +9,14 @@
    No Supabase, no mail service, no internet needed for sign up / sign in.
    ========================================================================== */
 
-const fs = require('fs');
-const path = require('path');
 const crypto = require('crypto');
 const dns = require('dns').promises;
 const express = require('express');
 
-const DATA_DIR = path.join(__dirname, '.data');   // server/.data
-const USERS_FILE = path.join(DATA_DIR, 'users.json');
-
-/* ------------------------------ tiny store ------------------------------- */
-function ensureStore() {
-    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-    if (!fs.existsSync(USERS_FILE)) fs.writeFileSync(USERS_FILE, '{"users":[]}', 'utf8');
-}
-function readUsers() {
-    ensureStore();
-    try {
-        const raw = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
-        return Array.isArray(raw.users) ? raw.users : [];
-    } catch (_) {
-        return [];
-    }
-}
-function writeUsers(users) {
-    ensureStore();
-    const tmp = USERS_FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ users }, null, 2), 'utf8');
-    fs.renameSync(tmp, USERS_FILE);            // atomic-ish: never a half-written file
-}
+/* Accounts and sessions sit either in the local JSON file or in the hosted
+   database — this picks the plug once, from the one settings file. */
+const { createAccountStore, SESSION_TTL, USERS_FILE, DATA_DIR } = require('./store/account-store');
+const accounts = createAccountStore();
 
 /* ------------------------------ passwords -------------------------------- */
 function hashPassword(password) {
@@ -148,8 +127,6 @@ setInterval(() => {
 }, 60 * 1000).unref();
 
 /* ------------------------------- sessions -------------------------------- */
-const sessions = new Map();                     // token -> { email, name, createdAt }
-const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
 const COOKIE = 'mq_session';
 
 /* The 'secure' flag means "send this cookie over HTTPS only". On a local
@@ -171,9 +148,9 @@ function readCookie(req, name) {
     return found ? decodeURIComponent(found.slice(name.length + 1)) : null;
 }
 
-function createSession(req, res, user) {
+async function createSession(req, res, user) {
     const token = crypto.randomBytes(32).toString('hex');
-    sessions.set(token, { email: user.email, name: user.name, createdAt: Date.now() });
+    await accounts.saveSession(token, { id: user.id, email: user.email, name: user.name, createdAt: Date.now() });
     res.cookie(COOKIE, token, {
         httpOnly: true,
         secure: cookieSecure(req),
@@ -184,20 +161,20 @@ function createSession(req, res, user) {
     return token;
 }
 
-function currentUser(req) {
+async function currentUser(req) {
     const token = readCookie(req, COOKIE);
     if (!token) return null;
-    const s = sessions.get(token);
-    if (!s) return null;
-    if (Date.now() - s.createdAt > SESSION_TTL) { sessions.delete(token); return null; }
-    return s;
+    try {
+        return await accounts.getSession(token);
+    } catch (err) {
+        console.error('Could not read the session:', err.message);
+        return null;
+    }
 }
 
-function pruneSessions() {
-    const now = Date.now();
-    for (const [t, s] of sessions) if (now - s.createdAt > SESSION_TTL) sessions.delete(t);
-}
-setInterval(pruneSessions, 60 * 60 * 1000).unref();
+setInterval(() => {
+    accounts.pruneSessions(Date.now()).catch(err => console.error('Session cleanup:', err.message));
+}, 60 * 60 * 1000).unref();
 
 /* -------------------------------- routes --------------------------------- */
 const router = express.Router();
@@ -241,27 +218,30 @@ router.post('/signup', async (req, res) => {
     const check = await checkEmail(email);
     if (!check.ok) return res.status(400).json({ ok: false, reason: check.reason });
 
-    const users = readUsers();
-    if (users.some(u => u.email === email)) {
-        return res.status(409).json({ ok: false, reason: 'That email already has an account. Sign in instead.' });
+    let user;
+    try {
+        const existing = await accounts.findUser({ email });
+        if (existing) {
+            return res.status(409).json({ ok: false, reason: 'That email already has an account. Sign in instead.' });
+        }
+        user = await accounts.insertUser({
+            id: crypto.randomUUID(),
+            email,
+            name: name || email.split('@')[0],
+            passwordHash: hashPassword(password),
+            createdAt: new Date().toISOString()
+        });
+    } catch (err) {
+        console.error('Could not create the account:', err.message);
+        return res.status(503).json({ ok: false, reason: 'The account store is unavailable right now. Try again in a moment.' });
     }
-
-    const user = {
-        id: crypto.randomUUID(),
-        email,
-        name: name || email.split('@')[0],
-        passwordHash: hashPassword(password),
-        createdAt: new Date().toISOString()
-    };
-    users.push(user);
-    writeUsers(users);
-    createSession(req, res, user);
+    await createSession(req, res, user);
 
     res.status(201).json({ ok: true, user: { email: user.email, name: user.name } });
 });
 
 /* Sign in to an existing account. */
-router.post('/signin', (req, res) => {
+router.post('/signin', async (req, res) => {
     const ipLimit = rateLimit('signin', clientKey(req));
     if (ipLimit.blocked) {
         return res.status(429).json({ ok: false, reason: `Too many tries. Try again in ${ipLimit.retryAfter}s.` });
@@ -275,30 +255,101 @@ router.post('/signin', (req, res) => {
         return res.status(429).json({ ok: false, reason: 'Too many tries for that email. Wait a few minutes.' });
     }
 
-    const users = readUsers();
-    const user = users.find(u => u.email === email);
+    let user = null;
+    try {
+        user = await accounts.findUser({ email });
+    } catch (err) {
+        console.error('Could not read the account:', err.message);
+        return res.status(503).json({ ok: false, reason: 'The account store is unavailable right now. Try again in a moment.' });
+    }
     // same message for "no account" and "wrong password" so nobody can probe emails
     if (!user || !verifyPassword(password, user.passwordHash)) {
         return res.status(401).json({ ok: false, reason: 'Email or password is incorrect.' });
     }
 
-    createSession(req, res, user);
+    await createSession(req, res, user);
     res.json({ ok: true, user: { email: user.email, name: user.name } });
 });
 
 /* Who am I? (used on page load to restore a session) */
-router.get('/me', (req, res) => {
-    const s = currentUser(req);
+router.get('/me', async (req, res) => {
+    const s = await currentUser(req);
     if (!s) return res.json({ ok: true, user: null });
     res.json({ ok: true, user: { email: s.email, name: s.name } });
 });
 
 /* Sign out. */
-router.post('/signout', (req, res) => {
+router.post('/signout', async (req, res) => {
     const token = readCookie(req, COOKIE);
-    if (token) sessions.delete(token);
+    if (token) {
+        try {
+            await accounts.deleteSession(token);
+        } catch (err) {
+            console.error('Could not delete the session:', err.message);
+        }
+    }
     res.clearCookie(COOKIE, { path: '/', secure: cookieSecure(req) });
     res.json({ ok: true });
+});
+
+/* ------------------------- comparison history ---------------------------
+   What you compared, kept with your account. Saved in the database when
+   DATABASE_URL is set, otherwise in server/.data/history.json. Signing out
+   and back in brings the list back; a guest has no history at all.
+   ------------------------------------------------------------------------ */
+const HISTORY_CAP = 50;
+
+/* History is keyed by the account's id, never by its email. Sessions made
+   before that change carry no id, so look one up once and use it. */
+async function historyKey(session) {
+    if (!session) return null;
+    if (session.id) return session.id;
+    try {
+        const user = await accounts.findUser({ email: session.email });
+        return user && user.id ? user.id : null;
+    } catch (err) {
+        console.error('Could not look up the account for history:', err.message);
+        return null;
+    }
+}
+
+router.get('/history', async (req, res) => {
+    const s = await currentUser(req);
+    if (!s) return res.json({ ok: true, signedIn: false, history: [] });
+    try {
+        const history = await accounts.listHistory(await historyKey(s), HISTORY_CAP);
+        res.json({ ok: true, signedIn: true, history });
+    } catch (err) {
+        console.error('Could not read the comparison history:', err.message);
+        res.status(503).json({ ok: false, reason: 'History is unavailable right now.' });
+    }
+});
+
+router.post('/history', async (req, res) => {
+    const s = await currentUser(req);
+    if (!s) return res.status(401).json({ ok: false, reason: 'Sign in to keep your comparisons.' });
+    const query = String((req.body && req.body.query) || '').trim().slice(0, 160);
+    if (query.length < 2) return res.status(400).json({ ok: false, reason: 'Type something to compare first.' });
+    const cat = String((req.body && req.body.cat) || 'brand') === 'product' ? 'product' : 'brand';
+    try {
+        await accounts.addHistory(await historyKey(s), { query, cat });
+        res.json({ ok: true });
+    } catch (err) {
+        console.error('Could not save the comparison:', err.message);
+        res.status(503).json({ ok: false, reason: 'History is unavailable right now.' });
+    }
+});
+
+router.post('/history/clear', async (req, res) => {
+    const s = await currentUser(req);
+    if (!s) return res.status(401).json({ ok: false, reason: 'Sign in first.' });
+    try {
+        await accounts.clearHistory(await historyKey(s));
+        res.json({ ok: true });
+    } catch (err) {
+        console.error('Could not clear the comparison history:', err.message);
+        res.status(503).json({ ok: false, reason: 'History is unavailable right now.' });
+    }
 });
 
 /* ---------------------------- Google sign-in ----------------------------
@@ -444,29 +495,30 @@ router.get('/google/callback', async (req, res) => {
         // Same email rules as the local sign up, so a blocked domain stays blocked.
         if (BAD_DOMAINS.has(email.split('@')[1])) return back('Please use a real inbox — that domain is blocked.');
 
-        const users = readUsers();
-        let user = users.find(u => u.googleId === profile.sub)
-            || users.find(u => u.email === email);
-
-        if (user) {
-            // link the Google account to the existing local one, once
-            if (!user.googleId) { user.googleId = profile.sub; }
-            if (!user.name && profile.name) user.name = String(profile.name).slice(0, 60);
-            writeUsers(users);
-        } else {
-            user = {
-                id: crypto.randomUUID(),
-                email,
-                name: String(profile.name || email.split('@')[0]).slice(0, 60),
-                googleId: profile.sub,
-                provider: 'google',
-                createdAt: new Date().toISOString()
-            };
-            users.push(user);
-            writeUsers(users);
+        let user;
+        try {
+            user = await accounts.findUser({ email, googleId: profile.sub });
+            if (user) {
+                // link the Google account to the existing local one, once
+                if (!user.googleId) user.googleId = profile.sub;
+                if (!user.name && profile.name) user.name = String(profile.name).slice(0, 60);
+                user = await accounts.updateUser(user);
+            } else {
+                user = await accounts.insertUser({
+                    id: crypto.randomUUID(),
+                    email,
+                    name: String(profile.name || email.split('@')[0]).slice(0, 60),
+                    googleId: profile.sub,
+                    provider: 'google',
+                    createdAt: new Date().toISOString()
+                });
+            }
+        } catch (err) {
+            console.error('Could not save the Google account:', err.message);
+            return back('The account store is unavailable right now. Try again in a moment.');
         }
 
-        createSession(req, res, user);
+        await createSession(req, res, user);
         res.redirect('/?auth=google');
     } catch (err) {
         console.error('Google sign-in failed:', err.message);

@@ -368,6 +368,9 @@
             if (pending) { view = pending; sessionStorage.removeItem(PENDING_KEY); }
         } catch (_) {}
         if (window.enterWorkspace) window.enterWorkspace(view);
+        /* A fresh sign-in starts on the visit list, so the account's saved
+           comparisons are read back here as well, not only on page load. */
+        if (state.user && window.mqLoadHistory) window.mqLoadHistory();
     }
 
     /* Replace the direct "Get Started" jumps with the sign-in sheet. */
@@ -441,6 +444,7 @@
         }
         paintChip();
         if (window.__mqGuest) window.__mqGuest = state.guest || !!state.user;
+        if (state.user && window.mqLoadHistory) window.mqLoadHistory();
     }
 
     async function signOut() {
@@ -451,6 +455,8 @@
         nameInput.value = '';
         passInput.value = '';
         try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
+        /* The saved list belongs to the account that just left this page. */
+        if (window.mqResetHistory) window.mqResetHistory();
         paintChip();
         if (window.showHeroLanding) window.showHeroLanding();
         setMode('signin');

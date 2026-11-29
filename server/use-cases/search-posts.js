@@ -9,7 +9,7 @@
 const sample = require('../adapters/sample-source');
 const live = require('../adapters/apify-source');
 const pipeline = require('../cleaning/pipeline');
-const store = require('../store/post-store');
+const store = require('../store');
 
 function pickSource(settings) {
     return settings.source === 'live' && settings.apifyToken ? live : sample;
@@ -20,7 +20,7 @@ async function searchPosts(query, settings) {
     const raw = await source.fetchRawPosts(query, settings);
     const cleaned = pipeline.runPipeline(raw, query);
 
-    const saved = store.savePosts(
+    const saved = await store.savePosts(
         cleaned.kept.map(p => ({
             ...p,
             fingerprint: pipeline.fingerprint({ caption: p.caption })

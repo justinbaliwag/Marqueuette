@@ -11,7 +11,7 @@ const express = require('express');
 const settings = require('../config/settings');
 const searchPosts = require('../use-cases/search-posts');
 const explainDecision = require('../use-cases/explain-decision');
-const store = require('../store/post-store');
+const store = require('../store');
 
 /* No request may ask for more saved posts than this. */
 const MAX_POSTS_PER_REQUEST = 50;
@@ -77,24 +77,39 @@ function createRoutes(authRouter) {
         }
     });
 
-    router.get('/posts', (req, res) => {
+    router.get('/posts', async (req, res) => {
         /* A cap keeps one request from dumping the whole saved store. */
         const asked = Number(req.query.limit) || 20;
         const limit = Math.min(Math.max(Math.floor(asked), 1), MAX_POSTS_PER_REQUEST);
-        const posts = store.findPosts(String(req.query.q || ''), limit);
-        res.json({ success: true, count: posts.length, data: posts });
+        try {
+            const posts = await store.findPosts(String(req.query.q || ''), limit);
+            res.json({ success: true, count: posts.length, data: posts });
+        } catch (err) {
+            console.error('Reading saved posts failed:', err.message);
+            res.status(503).json({ success: false, error: 'The saved posts are unavailable right now.' });
+        }
     });
 
-    router.get('/store/stats', (req, res) => {
+    router.get('/store/stats', async (req, res) => {
         /* Counts only: the data file path stays private. */
-        const s = store.stats();
-        res.json({ success: true, posts: s.posts, runs: s.runs, lastRun: s.lastRun });
+        try {
+            const s = await store.stats();
+            res.json({ success: true, posts: s.posts, runs: s.runs, lastRun: s.lastRun, store: store.kind });
+        } catch (err) {
+            console.error('Store stats failed:', err.message);
+            res.status(503).json({ success: false, error: 'The store is unavailable right now.' });
+        }
     });
 
-    router.post('/explain', (req, res) => {
+    router.post('/explain', async (req, res) => {
         const { query, profiles } = req.body || {};
-        const result = explainDecision.explain(String(query || ''), profiles);
-        res.status(result.ok ? 200 : 400).json(result);
+        try {
+            const result = await explainDecision.explain(String(query || ''), profiles);
+            res.status(result.ok ? 200 : 400).json(result);
+        } catch (err) {
+            console.error('Explain failed:', err.message);
+            res.status(503).json({ ok: false, chart: 'none', reason: 'The saved posts are unavailable right now.' });
+        }
     });
 
     return router;
