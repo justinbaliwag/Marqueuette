@@ -146,15 +146,8 @@
     const PULSE_POSTS = DATA_SOURCE.posts;
 
     /* ==================== 3. STATE & MATCHUP DATA ==================== */
-    /* The demo's starting list of recent comparisons. It comes back whenever the
-       visit resets, so the sidebar is never empty on a fresh clone. */
-    const SEED_RECENTS = [
-        { query: 'Jollibee vs McDo', cat: 'brand', pinned: true },
-        { query: 'KKOPI vs BigBrew', cat: 'brand', pinned: true },
-        { query: 'iPhone 16 Pro vs Galaxy S24 Ultra', cat: 'product', pinned: false },
-        { query: 'Nike Air Max Dn vs Adidas Ultraboost 5', cat: 'product', pinned: false },
-        { query: 'Rhode vs Rare Beauty', cat: 'brand', pinned: false }
-    ];
+    /* The sidebar starts empty. Recent comparisons are only ever what this
+       person actually ran, so nothing pretends to be a saved history. */
 
     const state = {
         category: 'brand', // 'brand' | 'product'
@@ -166,6 +159,7 @@
         lastView: 'compare',
         bookmarks: [],
         prefs: { platform: 'all' },
+        profileSet: false,
         profile: { first: 'Brand', last: 'Strategist', email: '', img: '' },
         settingsTab: 'Profile',
         settingsDraft: null,
@@ -173,7 +167,7 @@
         activeQuery: 'Jollibee vs McDo',
         activeProfiles: [],
         explainEvidence: [],
-        recentHistory: SEED_RECENTS.map(r => ({ ...r }))
+        recentHistory: []
     };
 
     /* ==================== 4. ENTITY RESOLUTION ==================== */
@@ -230,7 +224,7 @@
     /* Back to the visit list when the signed-in account leaves: the saved rows
        are gone from the screen, and the demo seeds come back. */
     window.mqResetHistory = function() {
-        state.recentHistory = SEED_RECENTS.map(r => ({ ...r }));
+        state.recentHistory = [];
         renderSidebarRecents();
     };
 
@@ -1490,8 +1484,28 @@
         return u.name || u.email || '';
     }
 
-    function paintProfile() {
+    /* The signed-in account is the source of truth for the profile fields; the
+       visit profile only overrides it once the person actually saved a name in
+       Settings. Before any save, an account holder sees their own name instead
+       of the "Brand Strategist" placeholder. */
+    function profileFields() {
         const p = state.profile;
+        const u = (window.mqAccount && window.mqAccount()) || null;
+        if (!u) return { first: p.first, last: p.last, email: p.email, img: p.img };
+        if (state.profileSet) {
+            return { first: p.first, last: p.last, email: p.email || u.email, img: p.img };
+        }
+        const parts = String(u.name || '').trim().split(/\s+/);
+        return {
+            first: parts[0] || '',
+            last: parts.slice(1).join(' '),
+            email: u.email || '',
+            img: ''
+        };
+    }
+
+    function paintProfile() {
+        const p = profileFields();
         const badge = document.querySelector('.user-mini .avatar-badge');
         const name = document.querySelector('.user-mini .user-meta strong');
         const acct = accountName();
@@ -1514,7 +1528,7 @@
     }
 
     function profileBody() {
-        const p = state.profile;
+        const p = profileFields();
         const d = state.settingsDraft || (state.settingsDraft = { first: p.first, last: p.last, email: p.email, img: p.img, ro: true });
         return `
             <div class="stg-sec">
@@ -1640,7 +1654,7 @@
         settingsRoot.innerHTML = `
             <div class="stg-card">
                 <nav class="stg-nav" aria-label="Settings">
-                    <div class="stg-who">${avatarHTML(state.profile, 'stg-av')}<b>${esc(profileName(state.profile) || 'Guest')}</b></div>
+                    <div class="stg-who">${avatarHTML(profileFields(), 'stg-av')}<b>${esc(profileName(profileFields()) || 'Guest')}</b></div>
                     ${SET_TABS.map(([group, items]) => `<small>${group}</small>${items.map(([k, ic]) =>
                         `<button type="button" data-act="tab" data-tab="${k}" aria-current="${tab === k}">${setIcon(ic)}${k}</button>`).join('')}`).join('')}
                 </nav>
@@ -1691,6 +1705,7 @@
     /* Back to a clean first-visit state, then to the welcome page */
     function resetEverything(deleteAll) {
         state.profile = { first: 'Guest', last: '', email: '', img: '' };
+        state.profileSet = false;
         state.settingsDraft = null;
         state.settingsConfirm = null;
         if (deleteAll) {
@@ -1756,6 +1771,7 @@
                     if (!d.first.trim()) { err.textContent = 'Enter a first name.'; break; }
                     if (d.email.trim() && !/^\S+@\S+\.\S+$/.test(d.email.trim())) { err.textContent = 'Enter a valid email address.'; break; }
                     state.profile = { first: d.first.trim(), last: d.last.trim(), email: d.email.trim(), img: d.img };
+                    state.profileSet = true;
                     state.settingsDraft = null;
                     paintProfile();
                     toast('Profile saved');

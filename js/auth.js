@@ -119,8 +119,8 @@
         const miniAvatar = document.getElementById('userMiniAvatar');
         const miniName = document.getElementById('userMiniName');
         if (miniAvatar && miniName) {
-            const label = state.user ? (state.user.name || state.user.email) : 'Brand Strategist';
-            miniAvatar.textContent = state.user ? label.charAt(0).toUpperCase() : 'S';
+            const label = state.user ? (state.user.name || state.user.email) : 'Guest';
+            miniAvatar.textContent = state.user ? label.charAt(0).toUpperCase() : 'G';
             miniName.textContent = label;
         }
         if (!chip) return;
