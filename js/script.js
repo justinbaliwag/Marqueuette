@@ -167,7 +167,16 @@
         category: 'brand', // 'brand' | 'product'
         sovMode: 'mentions',
         pulseCat: 'all',
-        pulsePlat: 'all',
+        pulsePlats: [],          // empty = every platform; otherwise the selected ones
+        pulseSort: 'velocity',
+        pulseQuery: '',
+        lastView: 'compare',
+        bookmarks: [],
+        prefs: { platform: 'all' },
+        profile: { first: 'Brand', last: 'Strategist', email: '', img: '' },
+        settingsTab: 'Profile',
+        settingsDraft: null,
+        settingsConfirm: null,
         activeQuery: 'Jollibee vs McDo',
         activeProfiles: [],
         explainEvidence: [],
@@ -236,15 +245,78 @@
     /* A value used inside onclick="...": JSON quoting keeps quotes and
        apostrophes safe on both the HTML and the JavaScript side. */
     function jsq(v) { return esc(JSON.stringify(String(v == null ? '' : v))); }
-    function renderHomePulse() {
-        const filtered = PULSE_POSTS.filter(p =>
-            (state.pulseCat === 'all' || p.cat === state.pulseCat) &&
-            (state.pulsePlat === 'all' || p.plat === state.pulsePlat)
-        );
+    /* ---- Trending Now: search + sort + category + platform icon filters ---- */
+    const PLATFORM_NAME = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' };
 
+    function parseCount(v) {
+        if (typeof v === 'number') return v;
+        const m = String(v == null ? '' : v).replace(/,/g, '').match(/([\d.]+)\s*([kmb])?/i);
+        if (!m) return 0;
+        const mult = { k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1;
+        return parseFloat(m[1]) * mult;
+    }
+
+    function parseVelocity(v) {
+        const m = String(v == null ? '' : v).match(/-?[\d.]+/);
+        return m ? parseFloat(m[0]) : 0;
+    }
+
+    function parseAgeMinutes(t) {
+        const s = String(t == null ? '' : t).toLowerCase();
+        if (/just now|\bnow\b/.test(s)) return 0;
+        const m = s.match(/([\d.]+)\s*(mo|w|d|h|m)/);
+        if (!m) return 1e9;
+        return parseFloat(m[1]) * { m: 1, h: 60, d: 1440, w: 10080, mo: 43200 }[m[2]];
+    }
+
+    function getPulsePosts() {
+        const q = state.pulseQuery.trim().toLowerCase();
+        const list = PULSE_POSTS.map((post, i) => ({ post, i })).filter(({ post }) =>
+            (state.pulseCat === 'all' || post.cat === state.pulseCat) &&
+            (!state.pulsePlats.length || state.pulsePlats.includes(post.plat)) &&
+            (!q || [post.handle, post.caption, post.matchup, PLATFORM_NAME[post.plat]].map(x => x || '').join(' ').toLowerCase().includes(q))
+        );
+        const key = {
+            velocity: x => -parseVelocity(x.post.velocity),
+            views: x => -parseCount(x.post.views),
+            likes: x => -parseCount(x.post.likes),
+            latest: x => parseAgeMinutes(x.post.time)
+        }[state.pulseSort] || (() => 0);
+        list.sort((a, b) => (key(a) - key(b)) || (a.i - b.i));
+        return list.map(x => x.post);
+    }
+
+    function syncPulseControls() {
+        const search = document.getElementById('pulseSearch');
+        if (search && search.value !== state.pulseQuery) search.value = state.pulseQuery;
+        const sort = document.getElementById('pulseSort');
+        if (sort) sort.value = state.pulseSort;
+        document.querySelectorAll('#pulseCatGroup .f-pill').forEach(b => b.classList.toggle('active', b.dataset.cat === state.pulseCat));
+        const trigger = document.getElementById('platTrigger');
+        const count = document.getElementById('platCount');
+        if (trigger) trigger.classList.toggle('active', state.pulsePlats.length > 0);
+        if (count) {
+            count.hidden = !state.pulsePlats.length;
+            count.textContent = String(state.pulsePlats.length);
+        }
+    }
+
+    function renderPulseFeed() {
+        const filtered = getPulsePosts();
+        const stream = document.getElementById('pulseFeedStream');
         const platLabel = { tiktok: 'TT', instagram: 'IG', facebook: 'FB' };
 
-        document.getElementById('pulseFeedStream').innerHTML = filtered.map(post => `
+        if (!filtered.length) {
+            stream.innerHTML = `
+                <div class="feed-empty">
+                    <h2>No posts match</h2>
+                    <p>Try a different search, category or platform.</p>
+                    <button type="button" class="btn-res primary" onclick="resetPulseFilters()">Reset filters</button>
+                </div>`;
+            return;
+        }
+
+        stream.innerHTML = filtered.map(post => `
             <article class="feed-card">
                 <div class="fc-top">
                     <div class="fc-author">
@@ -270,7 +342,9 @@
                 </div>
             </article>
         `).join('');
+    }
 
+    function renderPulseSide() {
         const leaders = [
             { rank: 1, tag: '#Jollibee', vol: '12.4k mentions', spike: '+34%', match: 'Jollibee vs McDo', mode: 'brand' },
             { rank: 2, tag: '#iPhone16Pro', vol: '28.9k mentions', spike: '+29%', match: 'iPhone 16 Pro vs Galaxy S24 Ultra', mode: 'product' },
@@ -316,6 +390,12 @@
         `).join('');
     }
 
+    function renderHomePulse() {
+        renderPulseFeed();
+        renderPulseSide();
+        syncPulseControls();
+    }
+
     /* ==================== 7. INTERRUPTIBLE SPRING CHART CONTROLLERS (DONUT, SCATTER, RADAR, DRIVERS) ==================== */
     const chartSprings = {
         sovShares: [new SpringValue(50), new SpringValue(50), new SpringValue(0)],
@@ -337,9 +417,32 @@
         ]
     };
 
+    /* Visual Results stays empty until the user actually runs a comparison. */
+    function setResultsEmpty(empty) {
+        const box = document.getElementById('resultsEmpty');
+        const body = document.getElementById('resultsBody');
+        if (box) box.hidden = !empty;
+        if (body) body.hidden = empty;
+    }
+
+    function isBookmarked() {
+        const q = String(state.activeQuery).toLowerCase();
+        return state.activeProfiles.length >= 2 && state.bookmarks.some(b => b.query.toLowerCase() === q);
+    }
+
+    function updateBookmarkBtn() {
+        const btn = document.getElementById('btnBookmark');
+        if (!btn) return;
+        const on = isBookmarked();
+        btn.textContent = on ? 'Bookmarked' : 'Bookmark';
+        btn.setAttribute('aria-pressed', String(on));
+    }
+
     function renderVisualResults() {
         const list = state.activeProfiles;
         if (!list || list.length < 2) return;
+        setResultsEmpty(false);
+        updateBookmarkBtn();
 
         list.forEach((e, i) => {
             e.color = PALETTE[i];
@@ -1034,6 +1137,7 @@
     };
 
     window.switchView = function(view) {
+        if (view !== 'settings') state.lastView = view;
         document.querySelectorAll('.view-page').forEach(p => p.classList.remove('active'));
         const el = document.getElementById('view-' + view);
         if (el) el.classList.add('active');
@@ -1161,18 +1265,61 @@
         document.getElementById('compareInput').focus();
     };
 
-    window.filterPulseCat = function(cat, btn) {
+    window.filterPulseCat = function(cat) {
         state.pulseCat = cat;
-        document.querySelectorAll('#pulseCatGroup .f-pill').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        renderHomePulse();
+        syncPulseControls();
+        renderPulseFeed();
     };
 
-    window.filterPulsePlat = function(plat, btn) {
-        state.pulsePlat = plat;
-        document.querySelectorAll('#pulsePlatGroup .f-pill').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        renderHomePulse();
+    /* Platform filter: a small "Select platforms" panel with Cancel / Okay */
+    function setPlatPopover(open, returnFocus) {
+        const pop = document.getElementById('platPop');
+        const trigger = document.getElementById('platTrigger');
+        if (!pop || !trigger) return;
+        if (open) {
+            pop.querySelectorAll('input[type="checkbox"]').forEach(c => { c.checked = state.pulsePlats.includes(c.value); });
+        }
+        pop.hidden = !open;
+        trigger.setAttribute('aria-expanded', String(open));
+        if (open) {
+            const first = pop.querySelector('input[type="checkbox"]');
+            if (first) first.focus();
+        } else if (returnFocus) {
+            trigger.focus();
+        }
+    }
+
+    window.togglePlatPopover = function() {
+        const pop = document.getElementById('platPop');
+        setPlatPopover(pop.hidden, true);
+    };
+
+    window.cancelPlatPopover = function() { setPlatPopover(false, true); };
+
+    window.applyPlatPopover = function() {
+        const pop = document.getElementById('platPop');
+        state.pulsePlats = [...pop.querySelectorAll('input[type="checkbox"]:checked')].map(c => c.value);
+        syncPulseControls();
+        renderPulseFeed();
+        setPlatPopover(false, true);
+    };
+
+    window.searchPulse = function(value) {
+        state.pulseQuery = String(value || '');
+        renderPulseFeed();
+    };
+
+    window.setPulseSort = function(value) {
+        state.pulseSort = value;
+        renderPulseFeed();
+    };
+
+    window.resetPulseFilters = function() {
+        state.pulseQuery = '';
+        state.pulseCat = 'all';
+        state.pulsePlats = [];
+        syncPulseControls();
+        renderPulseFeed();
     };
 
     /* Show / hide chart sections so the verdict card comes first */
@@ -1222,13 +1369,25 @@
         const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
         root.setAttribute('data-theme', next);
         toast(`Switched to ${next === 'dark' ? 'Botanical Dark' : 'Botanical Light'} theme`);
+        const settingsPage = document.getElementById('view-settings');
+        if (settingsPage && settingsPage.classList.contains('active')) renderSettings();
     };
 
     window.bookmarkCurrentComparison = function() {
-        toast(`Bookmarked "${state.activeQuery}" to recent comparisons`);
+        if (!state.activeProfiles || state.activeProfiles.length < 2) return;
+        const q = state.activeQuery;
+        if (isBookmarked()) {
+            state.bookmarks = state.bookmarks.filter(b => b.query.toLowerCase() !== q.toLowerCase());
+            toast(`Bookmark removed for "${q}"`);
+        } else {
+            state.bookmarks.push({ query: q, cat: state.activeProfiles[0].type });
+            toast(`Bookmarked "${q}" for this visit`);
+        }
+        updateBookmarkBtn();
     };
 
     window.downloadNormalizedCSV = function() {
+        if (!state.activeProfiles || state.activeProfiles.length < 2) return;
         const rows = [['Entity', 'Category', 'Mentions_30d', 'Weighted_Engagement', 'Net_Sentiment', 'Comment_Ratio', 'Velocity_24h']];
         state.activeProfiles.forEach(e => rows.push([e.name, e.type, e.mentions, e.weightedEngage, e.sentiment, e.commentRatio, e.velocity]));
         const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
@@ -1257,12 +1416,401 @@
         toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
     }
 
+    /* ==================== 11. SETTINGS: PROFILE · PREFERENCES · DATA · ACCOUNT ==================== */
+    const SET_ICONS = {
+        user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+        sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+        db: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+        shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'
+    };
+    const setIcon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${SET_ICONS[k]}</svg>`;
+    const SET_TABS = [
+        ['Your account', [['Profile', 'user'], ['Preferences', 'sliders']]],
+        ['Workspace', [['Data', 'db'], ['Account', 'shield']]]
+    ];
+    const settingsRoot = document.getElementById('settingsRoot');
+
+    const profileName = p => `${p.first} ${p.last}`.trim();
+    const profileInitial = p => ((p.first || p.last || 'G').charAt(0) || 'G').toUpperCase();
+    const avatarHTML = (p, cls) => `<span class="${cls}" aria-hidden="true">${p.img ? `<img alt="" src="${attr(p.img)}">` : esc(profileInitial(p))}</span>`;
+    const catLabel = c => (c === 'product' ? 'Products' : 'Brands');
+    const currentTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
+
+    /* The sidebar account chip always shows the saved profile */
+    function paintProfile() {
+        const p = state.profile;
+        const badge = document.querySelector('.user-mini .avatar-badge');
+        const name = document.querySelector('.user-mini .user-meta strong');
+        if (badge) badge.innerHTML = p.img ? `<img alt="" src="${attr(p.img)}">` : esc(profileInitial(p));
+        if (name) name.textContent = profileName(p) || 'Guest';
+    }
+
+    function listHTML(items, emptyText) {
+        if (!items.length) return `<p class="stg-empty">${emptyText}</p>`;
+        return `<ul class="stg-list">${items.map(it => `
+            <li><button type="button" class="stg-list-btn" data-act="open-cmp" data-q="${attr(it.query)}" data-cat="${attr(it.cat)}">
+                <span>${esc(it.query)}</span><small>${catLabel(it.cat)}</small>
+            </button></li>`).join('')}</ul>`;
+    }
+
+    function profileBody() {
+        const p = state.profile;
+        const d = state.settingsDraft || (state.settingsDraft = { first: p.first, last: p.last, email: p.email, img: p.img, ro: true });
+        return `
+            <div class="stg-sec">
+                <div class="stg-pic">
+                    ${avatarHTML(d, 'stg-av stg-av--lg')}
+                    <div>
+                        <b>Profile picture</b>
+                        <div class="stg-row">
+                            <button type="button" class="btn-res primary" data-act="upload">Upload image</button>
+                            <button type="button" class="btn-res" data-act="rm-img" ${d.img ? '' : 'disabled'}>Remove</button>
+                        </div>
+                        <div class="stg-note">PNG, JPEG or GIF under 10 MB. Read on your device and kept for this visit only.</div>
+                        <div class="stg-err" id="stgUploadErr" role="alert"></div>
+                    </div>
+                    <input type="file" id="stgFile" accept="image/png,image/jpeg,image/gif" hidden>
+                </div>
+                <div class="stg-two">
+                    <label class="stg-field">First name<input class="stg-input" id="stgFirst" value="${attr(d.first)}" maxlength="40"></label>
+                    <label class="stg-field">Last name<input class="stg-input" id="stgLast" value="${attr(d.last)}" maxlength="40"></label>
+                </div>
+                <label class="stg-field">Email
+                    <span class="stg-inline">
+                        <input class="stg-input" id="stgEmail" type="email" value="${attr(d.email)}" placeholder="you@example.com" ${d.ro ? 'readonly' : ''}>
+                        <button type="button" class="btn-res" data-act="edit-email">Edit email</button>
+                    </span>
+                </label>
+                <div class="stg-note">Shown in this workspace only.</div>
+            </div>
+            <div class="stg-sec stg-sec--row">
+                <div><h3>Password</h3><div class="stg-note">Password changes are not available in this build yet.</div></div>
+                <button type="button" class="btn-res" disabled>Change password</button>
+            </div>
+            <div class="stg-foot">
+                <span class="stg-err" id="stgFormErr" role="alert"></span>
+                <button type="button" class="btn-res" data-act="cancel">Cancel</button>
+                <button type="button" class="btn-res primary" data-act="save">Save</button>
+            </div>`;
+    }
+
+    function preferencesBody() {
+        const mode = currentTheme();
+        const platOpts = [['all', 'All platforms'], ['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['facebook', 'Facebook']];
+        return `
+            <div class="stg-sec">
+                <h3>Appearance</h3>
+                <div class="stg-seg" role="group" aria-label="Color mode">
+                    ${['dark', 'light'].map(m => `<button type="button" class="f-pill ${mode === m ? 'active' : ''}" aria-pressed="${mode === m}" data-act="theme" data-val="${m}">${m === 'dark' ? 'Dark' : 'Light'} mode</button>`).join('')}
+                </div>
+                <h3 style="margin-top:22px">Defaults</h3>
+                <label class="stg-field">Comparison type
+                    <select class="stg-input stg-select" id="stgCmp">
+                        <option value="brand" ${state.category === 'brand' ? 'selected' : ''}>Brands</option>
+                        <option value="product" ${state.category === 'product' ? 'selected' : ''}>Products</option>
+                    </select>
+                </label>
+                <label class="stg-field">Trending platform
+                    <select class="stg-input stg-select" id="stgPlat">
+                        ${platOpts.map(([v, l]) => `<option value="${v}" ${state.prefs.platform === v ? 'selected' : ''}>${l}</option>`).join('')}
+                    </select>
+                </label>
+            </div>`;
+    }
+
+    function dataBody() {
+        const nb = state.bookmarks.length;
+        const nr = state.recentHistory.length;
+        return `
+            <div class="stg-sec">
+                <div class="stg-sec-head">
+                    <div><h3>Bookmarks</h3><div class="stg-note">${nb} saved in this visit</div></div>
+                    <button type="button" class="btn-res" data-act="clear-bm" ${nb ? '' : 'disabled'}>Clear bookmarks</button>
+                </div>
+                ${listHTML(state.bookmarks, 'No bookmarks yet. Use Bookmark on a result to save it here.')}
+            </div>
+            <div class="stg-sec">
+                <div class="stg-sec-head">
+                    <div><h3>Recent comparisons</h3><div class="stg-note">${nr} in this visit</div></div>
+                    <button type="button" class="btn-res" data-act="clear-recent" ${nr ? '' : 'disabled'}>Clear recent</button>
+                </div>
+                ${listHTML(state.recentHistory, 'Nothing yet. Run a comparison to see it here.')}
+            </div>
+            <div class="stg-sec">
+                <div class="stg-sec-head">
+                    <div><h3>Your data</h3><div class="stg-note">Copy your profile, preferences, bookmarks and recents, or clear the saved lists. Clearing keeps your profile and preferences.</div></div>
+                </div>
+                <div class="stg-row">
+                    <button type="button" class="btn-res" data-act="copy">Copy my data</button>
+                    ${state.settingsConfirm === 'cd'
+                        ? `<button type="button" class="btn-res danger" data-act="cd-yes">Yes, clear data</button><button type="button" class="btn-res" data-act="cd-no">Keep data</button>`
+                        : `<button type="button" class="btn-res danger" data-act="cd" ${nb || nr ? '' : 'disabled'}>Clear data</button>`}
+                </div>
+            </div>`;
+    }
+
+    function accountBody() {
+        return `
+            <div class="stg-sec">
+                <h3>Deactivate account</h3>
+                <p class="stg-note">Signs you out of this profile and clears your name, email and picture. Your preferences and bookmarks stay for this visit.</p>
+                <div class="stg-row">
+                    ${state.settingsConfirm === 'da'
+                        ? `<button type="button" class="btn-res danger" data-act="da-yes">Yes, deactivate</button><button type="button" class="btn-res" data-act="da-no">Keep account</button>`
+                        : `<button type="button" class="btn-res" data-act="da">Deactivate account</button>`}
+                </div>
+            </div>
+            <div class="stg-sec">
+                <h3>Delete account and data</h3>
+                <p class="stg-note">Removes your profile, preferences, bookmarks and recent comparisons from this visit. Type DELETE to confirm.</p>
+                <div class="stg-row">
+                    <input class="stg-input stg-input--pill" id="stgDel" aria-label="Type DELETE to confirm" autocomplete="off" placeholder="DELETE">
+                    <button type="button" class="btn-res danger" id="stgDelBtn" data-act="del-all" disabled>Delete everything</button>
+                </div>
+            </div>`;
+    }
+
+    function renderSettings() {
+        if (!settingsRoot) return;
+        const tab = state.settingsTab;
+        const body = tab === 'Profile' ? profileBody()
+            : tab === 'Preferences' ? preferencesBody()
+            : tab === 'Data' ? dataBody()
+            : accountBody();
+        settingsRoot.innerHTML = `
+            <div class="stg-card">
+                <nav class="stg-nav" aria-label="Settings">
+                    <div class="stg-who">${avatarHTML(state.profile, 'stg-av')}<b>${esc(profileName(state.profile) || 'Guest')}</b></div>
+                    ${SET_TABS.map(([group, items]) => `<small>${group}</small>${items.map(([k, ic]) =>
+                        `<button type="button" data-act="tab" data-tab="${k}" aria-current="${tab === k}">${setIcon(ic)}${k}</button>`).join('')}`).join('')}
+                </nav>
+                <section class="stg-panel">
+                    <div class="stg-head">
+                        <button type="button" class="btn-res" data-act="back">&larr; Back</button>
+                        <h1>${tab}</h1>
+                        <button type="button" class="btn-res" data-act="close" aria-label="Close settings">&times;</button>
+                    </div>
+                    ${body}
+                </section>
+            </div>`;
+    }
+
+    window.openSettings = function(tab) {
+        state.settingsTab = tab || 'Profile';
+        state.settingsDraft = null;
+        state.settingsConfirm = null;
+        renderSettings();
+        switchView('settings');
+    };
+
+    function closeSettings() {
+        state.settingsDraft = null;
+        state.settingsConfirm = null;
+        switchView(state.lastView || 'compare');
+    }
+
+    function syncDraft() {
+        const d = state.settingsDraft;
+        if (!d) return;
+        const val = id => { const el = document.getElementById(id); return el ? el.value : null; };
+        if (val('stgFirst') !== null) d.first = val('stgFirst');
+        if (val('stgLast') !== null) d.last = val('stgLast');
+        if (val('stgEmail') !== null) d.email = val('stgEmail');
+    }
+
+    function exportData() {
+        const p = state.profile;
+        return {
+            profile: { first: p.first, last: p.last, email: p.email },
+            preferences: { comparisonType: state.category, trendingPlatform: state.prefs.platform, theme: currentTheme() },
+            bookmarks: state.bookmarks.map(b => b.query),
+            recent: state.recentHistory.map(r => r.query)
+        };
+    }
+
+    /* Back to a clean first-visit state, then to the welcome page */
+    function resetEverything(deleteAll) {
+        state.profile = { first: 'Guest', last: '', email: '', img: '' };
+        state.settingsDraft = null;
+        state.settingsConfirm = null;
+        if (deleteAll) {
+            state.bookmarks = [];
+            state.recentHistory = [];
+            state.prefs = { platform: 'all' };
+            state.activeProfiles = [];
+            state.activeQuery = '';
+            document.documentElement.setAttribute('data-theme', 'dark');
+            setCompareCategory('brand');
+            renderSidebarRecents();
+            resetPulseFilters();
+            setResultsEmpty(true);
+            updateBookmarkBtn();
+        }
+        paintProfile();
+        state.settingsTab = 'Profile';
+        switchView('compare');
+        showHeroLanding();
+        toast(deleteAll ? 'Account and data deleted' : 'Account deactivated');
+    }
+
+    if (settingsRoot) {
+        settingsRoot.addEventListener('click', e => {
+            const t = e.target.closest('[data-act]');
+            if (!t || t.disabled) return;
+            const d = state.settingsDraft;
+
+            switch (t.dataset.act) {
+                case 'tab':
+                    state.settingsTab = t.dataset.tab;
+                    state.settingsDraft = null;
+                    state.settingsConfirm = null;
+                    renderSettings();
+                    break;
+                case 'back':
+                case 'close':
+                    closeSettings();
+                    break;
+                case 'upload': {
+                    const f = document.getElementById('stgFile');
+                    if (f) f.click();
+                    break;
+                }
+                case 'rm-img':
+                    syncDraft();
+                    d.img = '';
+                    renderSettings();
+                    break;
+                case 'edit-email': {
+                    if (d) d.ro = false;
+                    const em = document.getElementById('stgEmail');
+                    if (em) { em.removeAttribute('readonly'); em.focus(); }
+                    break;
+                }
+                case 'cancel':
+                    state.settingsDraft = null;
+                    renderSettings();
+                    break;
+                case 'save': {
+                    syncDraft();
+                    const err = document.getElementById('stgFormErr');
+                    if (!d.first.trim()) { err.textContent = 'Enter a first name.'; break; }
+                    if (d.email.trim() && !/^\S+@\S+\.\S+$/.test(d.email.trim())) { err.textContent = 'Enter a valid email address.'; break; }
+                    state.profile = { first: d.first.trim(), last: d.last.trim(), email: d.email.trim(), img: d.img };
+                    state.settingsDraft = null;
+                    paintProfile();
+                    toast('Profile saved');
+                    renderSettings();
+                    break;
+                }
+                case 'theme':
+                    document.documentElement.setAttribute('data-theme', t.dataset.val);
+                    toast(`Switched to ${t.dataset.val === 'dark' ? 'Botanical Dark' : 'Botanical Light'} theme`);
+                    renderSettings();
+                    break;
+                case 'clear-bm':
+                    state.bookmarks = [];
+                    updateBookmarkBtn();
+                    toast('Bookmarks cleared');
+                    renderSettings();
+                    break;
+                case 'clear-recent':
+                    state.recentHistory = [];
+                    renderSidebarRecents();
+                    toast('Recent comparisons cleared');
+                    renderSettings();
+                    break;
+                case 'copy': {
+                    const text = JSON.stringify(exportData(), null, 2);
+                    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+                        .then(() => toast('Data copied to clipboard'), () => toast('Copy blocked in this browser'));
+                    break;
+                }
+                case 'cd':
+                    state.settingsConfirm = 'cd';
+                    renderSettings();
+                    break;
+                case 'cd-no':
+                    state.settingsConfirm = null;
+                    renderSettings();
+                    break;
+                case 'cd-yes':
+                    state.bookmarks = [];
+                    state.recentHistory = [];
+                    state.settingsConfirm = null;
+                    updateBookmarkBtn();
+                    renderSidebarRecents();
+                    toast('Bookmarks and recent comparisons cleared');
+                    renderSettings();
+                    break;
+                case 'open-cmp':
+                    executeComparison(t.dataset.q, t.dataset.cat);
+                    break;
+                case 'da':
+                    state.settingsConfirm = 'da';
+                    renderSettings();
+                    break;
+                case 'da-no':
+                    state.settingsConfirm = null;
+                    renderSettings();
+                    break;
+                case 'da-yes':
+                    resetEverything(false);
+                    break;
+                case 'del-all':
+                    resetEverything(true);
+                    break;
+            }
+        });
+
+        settingsRoot.addEventListener('change', e => {
+            const el = e.target;
+            if (el.id === 'stgCmp') {
+                setCompareCategory(el.value);
+                toast('Preference updated');
+            } else if (el.id === 'stgPlat') {
+                state.prefs.platform = el.value;
+                state.pulsePlats = el.value === 'all' ? [] : [el.value];
+                syncPulseControls();
+                renderPulseFeed();
+                toast('Preference updated');
+            } else if (el.id === 'stgFile') {
+                const f = el.files && el.files[0];
+                const err = document.getElementById('stgUploadErr');
+                if (!f) return;
+                if (!/^image\/(png|jpeg|gif)$/.test(f.type)) { err.textContent = 'Choose a PNG, JPEG or GIF image.'; return; }
+                if (f.size > 10 * 1048576) { err.textContent = 'That image is over 10 MB. Choose a smaller one.'; return; }
+                const reader = new FileReader();
+                reader.onload = () => { syncDraft(); state.settingsDraft.img = reader.result; renderSettings(); };
+                reader.onerror = () => { err.textContent = 'That file could not be read. Try another image.'; };
+                reader.readAsDataURL(f);
+            }
+        });
+
+        settingsRoot.addEventListener('input', e => {
+            if (e.target.id === 'stgDel') {
+                const btn = document.getElementById('stgDelBtn');
+                if (btn) btn.disabled = e.target.value !== 'DELETE';
+            }
+        });
+    }
+
     // Initialize All Views
     renderCompareSuggestions();
     renderSidebarRecents();
     renderHomePulse();
-    state.activeProfiles = ['Jollibee', 'McDo'].map(getProfile);
-    renderVisualResults();
+    setResultsEmpty(true);   // no chart until the user runs a comparison
+
+    /* Close the platform panel on outside click or Escape */
+    const platWrap = document.getElementById('pulsePlatGroup');
+    document.addEventListener('mousedown', e => {
+        const pop = document.getElementById('platPop');
+        if (pop && !pop.hidden && platWrap && !platWrap.contains(e.target)) setPlatPopover(false, false);
+    });
+    if (platWrap) {
+        platWrap.addEventListener('keydown', e => {
+            if (e.key === 'Escape') { e.stopPropagation(); setPlatPopover(false, true); }
+        });
+    }
 
     /* Tell the reader, honestly, whether these numbers are sample data. */
     fetch('/api/source')
