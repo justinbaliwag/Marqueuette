@@ -3,7 +3,7 @@
 // listed fall back to a small steady number derived from their country code,
 // so every country on the map answers when it is hovered.
 window.WST_DATA = window.WST_DATA || {};
-window.WST_DATA.countryUsers = {
+window.WST_DATA.worldRegions = {
     isSample: true,
     counts: {
         us: 128400,
