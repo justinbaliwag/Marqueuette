@@ -178,6 +178,10 @@ function postgresStore(pool) {
                 );
                 ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS account_id TEXT;
                 ALTER TABLE comparisons ADD COLUMN IF NOT EXISTS account_id TEXT;
+                CREATE INDEX IF NOT EXISTS comparisons_account_idx ON comparisons (account_id, created_at DESC);
+                /* Old rows filed under an email (the earlier shape) move to the
+                   account id. Guarded, because a fresh database has no such
+                   column and an unguarded UPDATE would fail the whole build. */
                 DO $$ BEGIN
                     IF EXISTS (SELECT 1 FROM information_schema.columns
                                 WHERE table_name = 'user_sessions' AND column_name = 'email') THEN
@@ -186,15 +190,16 @@ function postgresStore(pool) {
                     IF EXISTS (SELECT 1 FROM information_schema.columns
                                 WHERE table_name = 'comparisons' AND column_name = 'email') THEN
                         ALTER TABLE comparisons ALTER COLUMN email DROP NOT NULL;
+                        EXECUTE $mig$
+                            UPDATE comparisons SET account_id = a.id
+                              FROM accounts a
+                             WHERE comparisons.account_id IS NULL
+                               AND comparisons.email IS NOT NULL
+                               AND lower(comparisons.email) = lower(a.email);
+                        $mig$;
+                        EXECUTE 'UPDATE comparisons SET email = NULL WHERE account_id IS NOT NULL';
                     END IF;
                 END $$;
-                CREATE INDEX IF NOT EXISTS comparisons_account_idx ON comparisons (account_id, created_at DESC);
-                UPDATE comparisons SET account_id = a.id
-                  FROM accounts a
-                 WHERE comparisons.account_id IS NULL
-                   AND comparisons.email IS NOT NULL
-                   AND lower(comparisons.email) = lower(a.email);
-                UPDATE comparisons SET email = NULL WHERE account_id IS NOT NULL;
             `).catch(err => {
                 schemaReady = null;
                 throw err;
