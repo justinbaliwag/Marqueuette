@@ -216,7 +216,7 @@
             overflow-x: hidden;
             overflow-y: auto;
             overscroll-behavior: contain;
-            scroll-behavior: smooth;
+            scroll-behavior: auto;
             color: #F4F9F6;
             color-scheme: dark;
             background-color: #081F16;
@@ -230,6 +230,160 @@
             transform-origin: var(--hero-origin-x, 50%) var(--hero-origin-y, 58%);
             transition: opacity 0.46s var(--ease-apple-fluid), transform 0.46s var(--ease-apple-fluid), visibility 0.46s;
         }
+
+            /* =========================================
+            LANDING PAGE — ONE SECTION PER SCROLL
+            1 Hero (benefit)  2 Overview (pain point)
+            3 Roles (who it's for)  4 Final CTA (+ footer)
+            Every section is exactly one screen tall. landing.js turns each
+            wheel / key press into a single jump; CSS snap does the same for
+            touch swipes (and is the fallback if JS is unavailable).
+            ========================================= */
+
+            .landing {
+                --pv-foot: 56px;
+                scroll-behavior: auto;
+                scroll-snap-type: y mandatory;
+                scroll-padding-top: 0;
+            }
+
+            .landing *,
+            .landing *::before,
+            .landing *::after {
+                box-sizing: border-box;
+            }
+
+            /* The four snap targets */
+            .landing > main > .pv-hero,
+            .landing > main > .pv-section,
+            .landing > main > .mqt-ext-wrapper > .mqt-ext-roles,
+            .landing > main > .mqt-ext-wrapper > .mqt-ext-page {
+                scroll-snap-align: start;
+                scroll-snap-stop: always;
+                min-height: 100vh;
+                min-height: 100dvh;
+            }
+
+            /* 1 — HERO */
+            .landing > main > .pv-hero {
+                padding: 100px 28px 80px;
+            }
+
+            /* 2 — OVERVIEW */
+            .landing > main > .pv-section {
+                display: grid;
+                align-items: center;
+                padding: clamp(84px, 11vh, 120px) 0 clamp(40px, 6vh, 72px);
+            }
+
+            .landing .pv-wrap {
+                width: 100%;
+                max-width: 1180px;
+                margin-inline: auto;
+                padding-inline: 28px;
+            }
+
+            /* the extension wrapper only groups sections 3 and 4 */
+            .landing > main > .mqt-ext-wrapper {
+                padding: 0;
+            }
+
+            /* 3 — WHO IS IT FOR */
+            .landing > main > .mqt-ext-wrapper > .mqt-ext-roles {
+                width: min(1180px, calc(100% - 56px));
+                margin: 0 auto;
+                padding: clamp(84px, 11vh, 120px) 0 clamp(40px, 6vh, 72px);
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+            }
+
+            /* 4 — FINAL CTA (the footer is overlaid on the bottom of this screen) */
+            .landing > main > .mqt-ext-wrapper > .mqt-ext-page {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 84px 0 calc(var(--pv-foot) + 24px);
+            }
+
+            .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta {
+                width: min(1180px, calc(100% - 56px));
+                margin: 0 auto;
+                padding: clamp(48px, 8vh, 88px) 28px;
+            }
+
+            /* FOOTER — sits over the bottom of screen 4 so it adds no extra scroll stop */
+            .landing > .pv-footer {
+                position: relative;
+                z-index: 2;
+                height: var(--pv-foot);
+                margin-top: calc(var(--pv-foot) * -1);
+                padding: 0 24px;
+                border-top: 0;
+                align-content: center;
+            }
+
+            /* TABLET */
+            @media (max-width: 860px) {
+                .landing > main > .pv-section {
+                    padding: 84px 0 48px;
+                }
+
+                .landing .pv-wrap {
+                    padding-inline: 24px;
+                }
+
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-roles,
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta {
+                    width: calc(100% - 40px);
+                }
+            }
+
+            /* MOBILE */
+            @media (max-width: 560px) {
+                .landing {
+                    --pv-foot: 92px;
+                }
+
+                .landing > main > .pv-hero {
+                    padding: 90px 20px 70px;
+                }
+
+                .landing > main > .pv-section {
+                    padding: 76px 0 40px;
+                }
+
+                .landing .pv-wrap {
+                    padding-inline: 20px;
+                }
+
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-roles {
+                    width: calc(100% - 32px);
+                    padding: 76px 0 40px;
+                }
+
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta {
+                    width: calc(100% - 32px);
+                    padding: 44px 20px;
+                }
+
+                .landing > .pv-footer {
+                    gap: 4px 12px;
+                    font-size: 11px;
+                    text-align: center;
+                }
+
+                .landing > .pv-footer > span:nth-child(even) {
+                    display: none;
+                }
+            }
+
+            /* Reduced motion: still one section per scroll, but jumps instead of glides */
+            @media (prefers-reduced-motion: reduce) {
+                .landing {
+                    scroll-behavior: auto;
+                }
+            }
 
         .landing.is-hidden {
             opacity: 0;
@@ -2807,4 +2961,199 @@
                 animation: none;
                 transform: scaleX(1);
             }
+        }
+
+        /* ==================== PAIN POINT + THE SHIFT (landing section 2) ==================== */
+        .pp-pains { list-style: none; margin: 22px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .pp-pain { padding: 14px 14px 13px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.10); background: rgba(255, 255, 255, 0.035); }
+        .pp-pain b { display: block; font-family: var(--font-serif); font-weight: 400; font-size: 24px; line-height: 1.1; color: #F4F9F6; }
+        .pp-pain span { display: block; margin-top: 6px; font-size: 12px; line-height: 1.4; color: rgba(244, 249, 246, 0.62); }
+        .pp-shift { margin-top: 14px; padding: 16px 18px; border-radius: 16px; border: 1px solid var(--line-bright, rgba(164, 228, 196, 0.30)); background: linear-gradient(135deg, var(--c0-soft, rgba(56, 229, 150, 0.14)), rgba(255, 255, 255, 0.02)); }
+        .pp-shift-tag { display: inline-block; margin-bottom: 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--c0-text, #6BF2B4); }
+        .pp-shift p { margin: 0; font-size: 14px; line-height: 1.55; color: rgba(244, 249, 246, 0.82); }
+        .pp-shift b { color: #F4F9F6; }
+
+        /* wireframe: before -> after */
+        .pp-wire { width: 100%; max-width: 560px; margin-inline: auto; display: flex; flex-direction: column; gap: 10px; }
+        .pp-frame { border-radius: 16px; border: 1px dashed rgba(255, 255, 255, 0.22); background: rgba(5, 19, 14, 0.55); overflow: hidden; }
+        .pp-frame--after { border-style: solid; border-color: var(--line-bright, rgba(164, 228, 196, 0.36)); background: rgba(10, 34, 24, 0.7); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--c0-soft, rgba(56, 229, 150, 0.12)); }
+        .pp-bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+        .pp-bar i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); }
+        .pp-tag { margin-left: auto; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(244, 249, 246, 0.55); }
+        .pp-frame--after .pp-tag { color: var(--c0-text, #6BF2B4); }
+
+        .pp-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px 12px 0; height: 118px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 62%, transparent); mask-image: linear-gradient(#000 62%, transparent); }
+        .pp-col { display: flex; flex-direction: column; gap: 6px; }
+        .pp-col em { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(244, 249, 246, 0.5); }
+        .pp-post { height: 30px; border-radius: 7px; background:
+            linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16)) 38px 8px / 55% 4px no-repeat,
+            linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)) 38px 17px / 38% 4px no-repeat,
+            linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.12)) 6px 5px / 24px 20px no-repeat,
+            rgba(255, 255, 255, 0.045); }
+
+        .pp-meter { display: flex; justify-content: space-between; gap: 8px; padding: 9px 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 11.5px; font-weight: 600; color: rgba(244, 249, 246, 0.55); }
+        .pp-meter--good { color: var(--c0-text, #6BF2B4); }
+
+        .pp-arrow { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+        .pp-arrow-line { flex: 1; height: 0; border-top: 1px dashed rgba(255, 255, 255, 0.25); }
+        .pp-arrow-label { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line-bright, rgba(164, 228, 196, 0.36)); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c0-text, #6BF2B4); }
+        .pp-arrow-label::after { content: " \2193"; }
+
+        .pp-prompt { display: flex; align-items: center; gap: 9px; margin: 10px 12px 0; padding: 9px 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05); font-size: 12.5px; font-weight: 600; color: #F4F9F6; }
+        .pp-caret { width: 1.5px; height: 14px; background: var(--c0, #38E596); animation: ppBlink 1s steps(1) infinite; }
+        @keyframes ppBlink { 50% { opacity: 0; } }
+
+        .pp-bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px 12px 12px; }
+        .pp-box { height: 88px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.09); background: rgba(255, 255, 255, 0.04); display: flex; flex-direction: column; }
+        .pp-box em { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(244, 249, 246, 0.5); }
+        .pp-ring { width: 46px; height: 46px; margin: auto; border-radius: 50%; background: conic-gradient(var(--c0, #38E596) 0 57%, var(--c1, #E8B84A) 57% 100%); -webkit-mask: radial-gradient(circle, transparent 54%, #000 56%); mask: radial-gradient(circle, transparent 54%, #000 56%); }
+        .pp-lines { margin: auto 0; display: flex; flex-direction: column; gap: 7px; }
+        .pp-lines i { display: block; height: 6px; border-radius: 3px; background: var(--c0, #38E596); }
+        .pp-lines i:nth-child(2) { background: var(--c1, #E8B84A); }
+        .pp-lines i:nth-child(3) { background: rgba(255, 255, 255, 0.3); }
+        .pp-dots { position: relative; flex: 1; margin-top: 6px; background: linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.14)) 50% 0 / 1px 100% no-repeat, linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.14)) 0 50% / 100% 1px no-repeat; }
+        .pp-dots i { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--c0, #38E596); top: 14%; left: 62%; }
+        .pp-dots i + i { background: var(--c1, #E8B84A); top: 58%; left: 22%; }
+
+        @media (max-width: 1080px) { .pp-wire { max-width: 520px; } }
+        @media (max-width: 560px) {
+            .pp-pains { grid-template-columns: 1fr; }
+            .pp-pain { display: flex; align-items: baseline; gap: 12px; }
+            .pp-pain span { margin-top: 0; }
+            .pp-meter { font-size: 10.5px; }
+        }
+        @media (prefers-reduced-motion: reduce) { .pp-caret { animation: none; } }
+
+        /* ==================== SMOOTHER SCROLL (how-it-works + pain screens) ==================== */
+        /* Backdrop blur on many cards inside a scrolling, snapping container forces a
+           re-blur every frame (the "little lag"). The cards sit on a dark background, so
+           a solid surface looks the same and scrolls cleanly. */
+        .landing .pv-step-row,
+        .landing .pp-pain,
+        .landing .pp-shift {
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+        }
+
+        /* Keep the "How it works" screen inside one viewport so it never has to scroll
+           internally (that internal scroll is what fought the snapping and shifted). */
+        .landing #pvHow .pv-steps-stack { margin-top: clamp(14px, 2.4vh, 28px); gap: clamp(8px, 1.2vh, 12px); }
+        .landing #pvHow .pv-step-row { padding: clamp(10px, 1.6vh, 16px) 18px; }
+        .landing #pvHow .pv-step-row p { font-size: clamp(12.5px, 1.7vh, 13.5px); line-height: 1.45; }
+        .landing #pvHow .pv-step-row h3 { font-size: clamp(14.5px, 2vh, 16px); }
+        .landing #pvHow .pv-step-row .pv-step-no { font-size: clamp(22px, 3.2vh, 28px); }
+        .landing #pvHow .pv-split-left .pv-lead { margin-top: 12px; }
+        .landing #pvHow.pv-section { padding-top: clamp(76px, 9vh, 110px); padding-bottom: clamp(24px, 4vh, 56px); }
+
+        /* Promote the animated / big device mockup to its own layer; stop it repainting while scrolling */
+        .landing .pv-devices-showcase,
+        .landing .pp-wire { will-change: transform; }
+
+        /* Avoid scroll chaining + keep native momentum smooth on iOS */
+        .landing { -webkit-overflow-scrolling: touch; overscroll-behavior-y: none; }
+
+        /* ==================== SECTION 4 / 5 REFINEMENTS ==================== */
+        /* typing prompt in the "After" wireframe */
+        .landing .pp-typed-wrap { display: inline-flex; align-items: center; min-width: 0; }
+        .landing .pp-typed-wrap [data-pp-typed] { white-space: nowrap; }
+        .landing .pp-typed-wrap .pp-caret { margin-left: 2px; }
+
+        /* Role switcher: four equal, centred pills (same look as the Get Started button) */
+        .landing .mqt-ext-tabs-scroll { display: block; margin: 0 auto 22px; padding: 3px 0 8px; }
+        .landing .mqt-ext-wrapper .mqt-ext-tabs {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 4px;
+            width: min(100%, 900px);
+            min-width: 0;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 6px;
+        }
+        .landing .mqt-ext-wrapper .mqt-ext-tab {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            padding: 0 14px;
+            font-size: 13.5px;
+            font-weight: 700;
+            text-align: center;
+            white-space: nowrap;
+        }
+        .landing .mqt-ext-wrapper .mqt-ext-tab[aria-selected=true] { color: #05130E; }
+        .landing .mqt-ext-wrapper #mqt-role-indicator {
+            top: 6px;
+            height: calc(100% - 12px);
+            background: #F4F9F6;
+            border: 1px solid rgba(255, 255, 255, 0.55);
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+        }
+
+        /* "Run in Sandbox" uses the same white pill as Get Started */
+        .landing .mqt-ext-wrapper .mqt-ext-btn {
+            background: #F4F9F6;
+            color: #05130E;
+            border: 1px solid rgba(255, 255, 255, 0.55);
+            font-weight: 700;
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+        }
+        .landing .mqt-ext-wrapper .mqt-ext-btn:hover { filter: none; background: #FFFFFF; }
+
+        @media (max-width: 860px) {
+            .landing .mqt-ext-wrapper .mqt-ext-tabs { width: 780px; max-width: none; }
+        }
+
+        /* ==================== PHONE / TABLET: SMOOTH SCROLL + RESPONSIVE ROLE BUTTONS ==================== */
+        .landing .mqt-ext-wrapper #mqt-role-indicator { transition: transform 360ms cubic-bezier(.22, 1, .36, 1), width 360ms cubic-bezier(.22, 1, .36, 1), height 360ms cubic-bezier(.22, 1, .36, 1); }
+
+        /* Role buttons: let labels wrap instead of overflowing */
+        @media (max-width: 1000px) {
+            .landing .mqt-ext-tabs-scroll { overflow: visible; }
+            .landing .mqt-ext-wrapper .mqt-ext-tabs { width: 100%; max-width: 100%; }
+            .landing .mqt-ext-wrapper .mqt-ext-tab {
+                white-space: normal;
+                min-height: 48px;
+                padding: 8px 10px;
+                font-size: 13px;
+                line-height: 1.2;
+            }
+        }
+        @media (max-width: 640px) {
+            .landing .mqt-ext-wrapper .mqt-ext-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 26px; }
+            .landing .mqt-ext-wrapper .mqt-ext-tab { font-size: 12.5px; min-height: 50px; }
+        }
+
+        /* Free, native scrolling on touch / narrow screens: stacked sections are taller than the
+           screen, so forced per-section snapping + blur layers is what made scrolling choppy. */
+        @media (max-width: 860px), (hover: none) and (pointer: coarse) {
+            .landing { scroll-snap-type: y proximity; scroll-behavior: auto; }
+
+            .landing > main > .pv-hero,
+            .landing > main > .pv-section,
+            .landing > main > .mqt-ext-wrapper > .mqt-ext-roles,
+            .landing > main > .mqt-ext-wrapper > .mqt-ext-page { scroll-snap-stop: normal; }
+
+            .landing > main > .pv-section,
+            .landing > main > .mqt-ext-wrapper > .mqt-ext-roles { min-height: auto; }
+
+            /* blur / backdrop filters are the most expensive thing to repaint while scrolling */
+            .landing, .landing *, .landing *::before, .landing *::after {
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+            }
+            .pv-header.is-scrolled { background: rgba(5, 19, 14, 0.94); }
+
+            /* lighter shadows + no permanent GPU layers */
+            .landing .pv-laptop-lid,
+            .landing .pv-phone,
+            .landing .mqt-ext-card,
+            .landing .mqt-ext-cta,
+            .landing .pp-frame--after,
+            .landing .pv-step-row { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28); }
+            .landing .pv-devices-showcase,
+            .landing .pp-wire { will-change: auto; }
+
+            /* shorter, cheaper reveals */
+            .landing [data-reveal].is-in { transition-duration: 0.45s, 0.45s; }
         }

@@ -14,6 +14,382 @@
     <!-- External CSS -->
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/auth.css">
+    <link rel="stylesheet" href="css/mqt-ext.css">
+    <style>
+/* ===== Trending Now toolbar, Visual Results empty state, Settings (kept inline so no extra file is needed) ===== */
+/* ============================================================================
+   Marqueuet: additions for Trending Now toolbar, empty Visual Results,
+   sidebar settings and the Settings page.
+   Only uses the existing tokens (--surface, --line, --ink, --c0 ...).
+   ========================================================================== */
+
+/* ---------- Sidebar account chip is clickable and can show a photo ---------- */
+.user-mini[role="button"] { cursor: pointer; }
+.user-mini[role="button"]:hover { background: var(--surface-2); }
+.user-mini[role="button"]:focus-visible,
+.plat-trigger:focus-visible,
+.stg-nav button:focus-visible,
+.stg-list-btn:focus-visible { outline: 2px solid var(--c0); outline-offset: 2px; }
+.user-mini { min-width: 0; }
+.user-meta { min-width: 0; }
+.user-meta strong, .user-meta span { overflow: hidden; text-overflow: ellipsis; }
+.avatar-badge { overflow: hidden; }
+.avatar-badge img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* ---------- Trending Now: search bar (icon inside) + sort box ---------- */
+.pulse-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.pulse-search {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 18px;
+    min-height: 44px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--line-bright);
+    box-shadow: var(--specular);
+    color: var(--muted);
+    transition: border-color .18s var(--ease-apple-fluid), box-shadow .18s var(--ease-apple-fluid);
+}
+.pulse-search:focus-within { border-color: var(--c0); box-shadow: 0 0 0 3px var(--c0-soft); }
+.pulse-search svg { flex: none; }
+.pulse-search input {
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    outline: none;
+    color: var(--ink);
+    font-size: 14px;
+}
+.pulse-search input::placeholder { color: var(--tertiary); }
+
+.pulse-sort {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.pulse-select { position: relative; display: inline-block; }
+.pulse-select::after {
+    content: "\25BE";
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: var(--muted);
+}
+.pulse-select select {
+    appearance: none;
+    -webkit-appearance: none;
+    min-width: 112px;
+    padding: 10px 32px 10px 14px;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1px solid var(--line-bright);
+    color: var(--ink);
+    font-size: 13px;
+    cursor: pointer;
+    outline: none;
+}
+.pulse-select select:focus { border-color: var(--c0); box-shadow: 0 0 0 3px var(--c0-soft); }
+.pulse-select select option,
+.stg-select option { background: var(--bg-deep, #0A2319); color: var(--ink); }
+
+@media (max-width: 560px) {
+    .pulse-toolbar { flex-wrap: wrap; }
+    .pulse-search { flex-basis: 100%; }
+}
+
+/* ---------- Platform filter: icon button + "Select platforms" panel ---------- */
+.plat-filter-wrap { position: relative; }
+
+.plat-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 4px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    background: none;
+    border: 0;
+    color: var(--muted);
+    transition: color .18s var(--ease-apple-fluid), transform 90ms ease-out;
+}
+.plat-trigger:hover { color: var(--ink); }
+.plat-trigger:active { transform: scale(0.97); }
+.plat-trigger.active { color: var(--c0-text); }
+.plat-trigger:focus-visible { outline: 2px solid var(--c0); outline-offset: 2px; }
+.plat-count {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    display: inline-grid;
+    place-items: center;
+    border-radius: 99px;
+    background: var(--c0);
+    color: #04160E;
+    font-size: 11px;
+    font-weight: 800;
+}
+.plat-count[hidden] { display: none; }
+
+.plat-pop {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 25;
+    width: 280px;
+    padding: 18px;
+    border-radius: 18px;
+    background: var(--bg-deep, #0A2319);
+    border: 1px solid var(--line-bright);
+    box-shadow: var(--shadow-md);
+    color: var(--ink);
+}
+.plat-pop[hidden] { display: none; }
+.plat-pop h2 { font-family: var(--font-display); font-size: 15px; font-weight: 700; margin-bottom: 12px; }
+
+.plat-list { display: grid; gap: 6px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+.plat-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.plat-opt:hover { border-color: var(--line-bright); }
+.plat-opt input { width: 16px; height: 16px; accent-color: var(--c0); cursor: pointer; }
+.plat-opt input:focus-visible { outline: 2px solid var(--c0); outline-offset: 2px; }
+
+.plat-pop-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.plat-cancel, .plat-ok {
+    padding: 10px 14px;
+    border-radius: 99px;
+    font-size: 13px;
+    font-weight: 700;
+    transition: transform 90ms ease-out, filter .18s;
+}
+.plat-cancel { background: transparent; border: 1px solid var(--line-bright); color: var(--ink); }
+.plat-cancel:hover { background: var(--surface-2); }
+.plat-ok { background: var(--c0); border: 1px solid var(--c0); color: #04160E; }
+.plat-ok:hover { filter: brightness(1.08); }
+.plat-cancel:active, .plat-ok:active { transform: scale(0.97); }
+.plat-cancel:focus-visible, .plat-ok:focus-visible { outline: 2px solid var(--c0); outline-offset: 2px; }
+
+.feed-empty {
+    text-align: center;
+    padding: 48px 16px;
+    border-radius: 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-sm);
+}
+.feed-empty h2 { font-family: var(--font-display); font-size: 20px; margin-bottom: 6px; }
+.feed-empty p { color: var(--muted); margin-bottom: 14px; }
+
+/* ---------- Visual Results: empty state ---------- */
+.results-empty {
+    max-width: 520px;
+    margin: 12vh auto 0;
+    padding: 40px 28px;
+    text-align: center;
+    border-radius: 22px;
+    background: var(--surface);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-md);
+}
+.results-empty[hidden],
+#resultsBody[hidden] { display: none; }
+
+.results-empty-icon {
+    width: 54px;
+    height: 54px;
+    margin: 0 auto 16px;
+    display: grid;
+    place-items: center;
+    border-radius: 16px;
+    background: var(--c0-soft);
+    color: var(--c0-text);
+}
+.results-empty h1 { font-family: var(--font-display); font-size: 24px; line-height: 1.15; margin-bottom: 8px; }
+.results-empty p { color: var(--muted); font-size: 13.5px; margin-bottom: 20px; }
+.results-empty-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- Settings page ---------- */
+.stg-container {
+    max-width: 1100px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 8px 28px 48px;
+}
+
+.stg-card {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    overflow: hidden;
+    border-radius: 20px;
+    background: var(--surface);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-md);
+}
+
+.stg-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px 12px;
+    border-right: 1px solid var(--line);
+}
+
+.stg-who {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 6px 14px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+    min-width: 0;
+}
+.stg-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+
+.stg-nav small { color: var(--muted); font-size: 12px; padding: 12px 8px 4px; }
+
+.stg-nav button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    text-align: left;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--muted);
+    transition: background-color .18s var(--ease-apple-fluid), color .18s var(--ease-apple-fluid);
+}
+.stg-nav button:hover { background: var(--surface-2); color: var(--ink); }
+.stg-nav button[aria-current="true"] { background: var(--pill-active); color: var(--ink); }
+.stg-nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; flex: none; }
+
+.stg-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--line);
+}
+.stg-head h1 { flex: 1; font-family: var(--font-display); font-size: 26px; font-weight: 700; letter-spacing: -0.015em; }
+
+.stg-sec { padding: 20px 24px; border-bottom: 1px solid var(--line); }
+.stg-sec h3 { font-family: var(--font-display); font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+.stg-sec--row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.stg-sec-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+
+.stg-note { font-size: 12.5px; color: var(--muted); margin: 4px 0 0; }
+.stg-err { min-height: 18px; font-size: 12.5px; color: var(--warn); }
+.stg-empty { font-size: 13px; color: var(--tertiary); padding: 4px 0; }
+
+.stg-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.stg-seg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.stg-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin-top: 14px; }
+.stg-inline { display: flex; gap: 8px; align-items: center; }
+.stg-inline .stg-input { flex: 1; min-width: 0; }
+
+.stg-pic { display: flex; align-items: center; flex-wrap: wrap; gap: 18px; }
+
+.stg-av {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    flex: none;
+    overflow: hidden;
+    display: inline-grid;
+    place-items: center;
+    font-weight: 700;
+    background: linear-gradient(135deg, #166534, #38E596);
+    color: #05120D;
+}
+.stg-av img { width: 100%; height: 100%; object-fit: cover; }
+.stg-av--lg { width: 84px; height: 84px; font-size: 32px; }
+
+.stg-field { display: grid; gap: 5px; margin: 12px 0; font-size: 12.5px; color: var(--muted); }
+
+.stg-input {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    font-size: 14px;
+    outline: none;
+    transition: border-color .18s var(--ease-apple-fluid), box-shadow .18s var(--ease-apple-fluid);
+}
+.stg-input:focus { border-color: var(--c0); box-shadow: 0 0 0 3px var(--c0-soft); }
+.stg-input[readonly] { opacity: .7; }
+.stg-input--pill { border-radius: 99px; flex: 1 1 220px; width: auto; }
+.stg-select { cursor: pointer; max-width: 320px; }
+
+.stg-list { list-style: none; display: grid; gap: 4px; }
+.stg-list-btn {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    text-align: left;
+    font-size: 13.5px;
+    color: var(--ink);
+    transition: border-color .18s var(--ease-apple-fluid), background-color .18s var(--ease-apple-fluid);
+}
+.stg-list-btn:hover { border-color: var(--line-bright); background: var(--surface-3); }
+.stg-list-btn small { color: var(--muted); font-size: 12px; flex: none; }
+
+.stg-foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 16px 24px; }
+.stg-foot .stg-err { margin-right: auto; }
+
+.btn-res:disabled { opacity: .45; cursor: not-allowed; }
+.btn-res.danger { color: var(--danger); border-color: var(--danger); }
+.btn-res.danger:hover:not(:disabled) { background: var(--danger-soft); }
+
+@media (max-width: 760px) {
+    .stg-container { padding: 8px 14px 40px; }
+    .stg-card { grid-template-columns: 1fr; }
+    .stg-nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    .stg-nav small, .stg-who { display: none; }
+    .stg-nav button { white-space: nowrap; }
+    .stg-two { grid-template-columns: 1fr; }
+}
+
+@media print { .stg-container, .pulse-toolbar { display: none; } }
+
+    </style>
 </head>
 <body>
 <div class="splash" id="splash" aria-hidden="true">
@@ -114,15 +490,66 @@
 
 
 
-<!-- SECTION 2 — UNIFIED SPLIT SHOWCASE (LEFT: WHAT IS MARQUEUET / RIGHT: LAPTOP + PHONE) -->
-        <section class="pv-section pv-split-showcase" id="pvOverview" aria-labelledby="pvOverviewTitle">
+<!-- SECTION 2 — PAIN POINT + THE SHIFT (LEFT: copy / RIGHT: before → after GUI wireframe) -->
+        <section class="pv-section pv-split-showcase pv-pain" id="pvOverview" aria-labelledby="pvPainTitle">
             <div class="pv-wrap">
                 <div class="pv-split-grid">
-                    <!-- LEFT COLUMN: WHAT IS MARQUEUET + 3 COMPACT STEPS -->
                     <div class="pv-split-left">
-                        <p class="pv-eyebrow" data-reveal><span class="live-dot" style="margin:0"></span>What is Marqueuet?</p>
-                        <h2 class="pv-h2" id="pvOverviewTitle" data-reveal>Social listening,<br>without the scrolling.</h2>
-                        <p class="pv-lead" data-reveal>Marqueuet is a competitive-intelligence workspace for social media. Name two brands or products, and it turns 30 days of public TikTok, Instagram, and Facebook conversation into one side-by-side read—built for desktop deep-dives and mobile checks.</p>
+                        <p class="pv-eyebrow" data-reveal><span class="live-dot" style="margin:0"></span>The pain point</p>
+                        <h2 class="pv-h2" id="pvPainTitle" data-reveal>Insight is buried<br>under endless scrolling.</h2>
+                        <p class="pv-lead" data-reveal>To compare two brands today, you open TikTok, Instagram, and Facebook, skim hundreds of posts, copy what looks important, and still can&rsquo;t tell who is really winning.</p>
+
+                        <ul class="pp-pains">
+                            <li class="pp-pain" data-reveal><b>3 apps</b><span>Every platform, tab by tab</span></li>
+                            <li class="pp-pain" data-reveal><b>Hours</b><span>Of manual skimming per matchup</span></li>
+                            <li class="pp-pain" data-reveal><b>Noise</b><span>No way to separate signal from hype</span></li>
+                        </ul>
+
+                        <div class="pp-shift" data-reveal>
+                            <span class="pp-shift-tag">The shift</span>
+                            <p><b>Marqueuet</b> reads 30 days of public posts for you. Name two brands in one prompt and get Share of Voice, sentiment, and velocity side by side in seconds.</p>
+                        </div>
+                    </div>
+
+                    <div class="pv-split-right">
+                        <div class="pp-wire" data-reveal="pop" role="img" aria-label="Wireframe: before, three social apps full of posts to skim by hand; after, one prompt returning a single side-by-side comparison">
+                            <div class="pp-frame pp-frame--before">
+                                <div class="pp-bar"><i></i><i></i><i></i><span class="pp-tag">Before &middot; manual research</span></div>
+                                <div class="pp-cols">
+                                    <div class="pp-col"><em>TikTok</em><div class="pp-post"></div><div class="pp-post"></div><div class="pp-post"></div></div>
+                                    <div class="pp-col"><em>Instagram</em><div class="pp-post"></div><div class="pp-post"></div><div class="pp-post"></div></div>
+                                    <div class="pp-col"><em>Facebook</em><div class="pp-post"></div><div class="pp-post"></div><div class="pp-post"></div></div>
+                                </div>
+                                <div class="pp-meter"><span>3 apps</span><span>100s of posts</span><span>~14 hrs</span></div>
+                            </div>
+
+                            <div class="pp-arrow"><span class="pp-arrow-line"></span><span class="pp-arrow-label">One prompt</span><span class="pp-arrow-line"></span></div>
+
+                            <div class="pp-frame pp-frame--after">
+                                <div class="pp-bar"><i></i><i></i><i></i><span class="pp-tag">After &middot; Marqueuet</span></div>
+                                <div class="pp-prompt"><span class="live-dot" style="margin:0"></span><span class="pp-typed-wrap"><span data-pp-typed>Brand A vs Brand B</span><span class="pp-caret" aria-hidden="true"></span></span></div>
+                                <div class="pp-bento">
+                                    <div class="pp-box"><em>Share of Voice</em><div class="pp-ring"></div></div>
+                                    <div class="pp-box"><em>Sentiment</em><div class="pp-lines"><i style="width:82%"></i><i style="width:64%"></i><i style="width:48%"></i></div></div>
+                                    <div class="pp-box"><em>Velocity</em><div class="pp-dots"><i></i><i></i></div></div>
+                                </div>
+                                <div class="pp-meter pp-meter--good"><span>1 prompt</span><span>1 view</span><span>~45 sec</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 3 — HOW IT WORKS (LEFT: 3 STEPS / RIGHT: LAPTOP + PHONE) -->
+        <section class="pv-section pv-split-showcase" id="pvHow" aria-labelledby="pvHowTitle">
+            <div class="pv-wrap">
+                <div class="pv-split-grid">
+                    <!-- LEFT COLUMN: HOW IT WORKS + 3 COMPACT STEPS -->
+                    <div class="pv-split-left">
+                        <p class="pv-eyebrow" data-reveal><span class="live-dot" style="margin:0"></span>How it works</p>
+                        <h2 class="pv-h2" id="pvHowTitle" data-reveal>Three steps to a<br>decision-ready view.</h2>
+                        <p class="pv-lead" data-reveal>Marqueuet is a competitive-intelligence workspace for social media, built for desktop deep-dives and mobile checks.</p>
 
                         <div class="pv-steps-stack">
                             <article class="pv-step-row" data-reveal>
@@ -303,21 +730,71 @@
             </div>
         </section>
 
+        <!-- ============ MQT EXTENSION: role switcher + final CTA banner ============ -->
+        <div class="mqt-ext-wrapper" id="mqtExt">
+            <section class="mqt-ext-roles" aria-labelledby="mqtRolesTitle">
+                <div class="mqt-ext-head">
+                    <p class="mqt-ext-overline" data-reveal>Built for decision-makers</p>
+                    <h2 class="mqt-ext-h2" id="mqtRolesTitle" data-reveal>Tailored intelligence for every seat at the table.</h2>
+                </div>
+
+                <div class="mqt-ext-tabs-scroll" data-reveal>
+                    <div class="mqt-ext-tabs" role="tablist" aria-label="Choose your role">
+                        <span id="mqt-role-indicator" aria-hidden="true"></span>
+                        <button type="button" class="mqt-ext-tab" role="tab" id="mqt-tab-0" aria-selected="true" aria-controls="mqt-role-panel">Brand &amp; Marketing Strategists</button>
+                        <button type="button" class="mqt-ext-tab" role="tab" id="mqt-tab-1" aria-selected="false" aria-controls="mqt-role-panel" tabindex="-1">Product Managers</button>
+                        <button type="button" class="mqt-ext-tab" role="tab" id="mqt-tab-2" aria-selected="false" aria-controls="mqt-role-panel" tabindex="-1">PR &amp; Pitch Teams</button>
+                        <button type="button" class="mqt-ext-tab" role="tab" id="mqt-tab-3" aria-selected="false" aria-controls="mqt-role-panel" tabindex="-1">VC / Market Analysts</button>
+                    </div>
+                </div>
+
+                <div class="mqt-ext-card" data-reveal="pop" id="mqt-role-panel" role="tabpanel" aria-labelledby="mqt-tab-0" aria-live="polite">
+                    <div class="mqt-ext-left">
+                        <div class="mqt-ext-swap">
+                            <p class="mqt-ext-kicker" data-mqt="kicker">Brand &amp; Marketing Strategists</p>
+                            <h3 class="mqt-ext-h3" data-mqt="head">Benchmark campaign resonance before committing Q4 media spend.</h3>
+                            <p class="mqt-ext-body" data-mqt="body">See which creative angles, price anchors, and creator partnerships actually spark organic advocacy versus silent scroll-past&mdash;and load any matchup straight into your live workspace.</p>
+                        </div>
+                        <div class="mqt-ext-prompt mqt-ext-swap">
+                            <div>
+                                <p class="mqt-ext-label">Sample role prompt</p>
+                                <p class="mqt-ext-quote" data-mqt="quote">&ldquo;BigBrew vs. KKOPI&rdquo;</p>
+                            </div>
+                            <button type="button" class="mqt-ext-btn mqt-ext-btn--sm" data-mqt="run">Run in Sandbox &uarr;</button>
+                        </div>
+                    </div>
+
+                    <div class="mqt-ext-metric mqt-ext-swap">
+                        <p class="mqt-ext-label">Research time compressed</p>
+                        <p class="mqt-ext-hero-fig" data-mqt="time">14 hrs &rarr; 45 sec</p>
+                        <p class="mqt-ext-caption" data-mqt="cap">Per competitive campaign teardown</p>
+                        <hr class="mqt-ext-divider">
+                        <p class="mqt-ext-label">Primary decision unlocked</p>
+                        <p class="mqt-ext-outcome" data-mqt="out">Shift 30% paid budget toward &#8369;39 bundle hook (+64 Net Sentiment).</p>
+                    </div>
+                </div>
+            </section>
+
         <!-- SECTION 4 — FINAL CTA -->
-        <section class="pv-section pv-final" aria-labelledby="pvFinalTitle">
-            <div class="pv-wrap">
-                <div class="pv-final-card" data-reveal="pop">
-                    <h2 class="pv-h2" id="pvFinalTitle">Run your first prompt.</h2>
-                    <p class="pv-lead">Skip the hours of scrolling. Name two rivals and see who is winning the conversation across TikTok, Instagram and Facebook.</p>
-                    <div class="pv-final-cta">
-                        <button class="button-02" type="button" onclick="enterWorkspace('compare', event)">
+            <div class="mqt-ext-page" id="mqtPageCta">
+            <section class="mqt-ext-cta" aria-labelledby="mqtCtaTitle" data-reveal="pop">
+                <span class="mqt-ext-ring mqt-ext-ring--1" aria-hidden="true"></span>
+                <span class="mqt-ext-ring mqt-ext-ring--2" aria-hidden="true"></span>
+                <span class="mqt-ext-ring mqt-ext-ring--3" aria-hidden="true"></span>
+                <div class="mqt-ext-cta-inner">
+                    <span class="mqt-ext-badge" data-reveal><i class="mqt-ext-dot" aria-hidden="true"></i>Live Public Intelligence</span>
+                    <h2 class="mqt-ext-cta-h2" id="mqtCtaTitle" data-reveal>The world is already telling you what it wants next. Are you listening?</h2>
+                    <p class="mqt-ext-sub" data-reveal>Replace guesswork and endless scrolling with citation-backed social OSINT. Run your first head-to-head comparison in seconds.</p>
+                    <div data-reveal>
+                        <button class="button-02" id="ctaGetStartedBtn" type="button" data-mqt="launch">
                             <span class="inner">Get Started</span>
                             <span class="circle"><span>&rarr;</span></span>
                         </button>
                     </div>
                 </div>
+            </section>
             </div>
-        </section>
+        </div>
     </main>
 
     <footer class="pv-footer">
@@ -365,7 +842,7 @@
         </div>
 
         <div class="sidebar-bottom">
-            <div class="user-mini">
+            <div class="user-mini" id="userMini" role="button" tabindex="0" title="Edit your profile" aria-label="Open profile settings" onclick="openSettings('Profile')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openSettings('Profile');}">
                 <div class="avatar-badge">S</div>
                 <div class="user-meta hide-on-collapse">
                     <strong>Brand Strategist</strong>
@@ -373,11 +850,11 @@
                 </div>
             </div>
             <div class="sidebar-bottom-actions">
+                <button type="button" class="rail-toggle-btn hide-on-collapse" id="settingsBtn" onclick="openSettings('Preferences')" title="Settings" aria-label="Open settings">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                </button>
                 <button type="button" class="rail-toggle-btn hide-on-collapse" id="homeBtn" onclick="showHeroLanding()" title="Go to the welcome page" aria-label="Go to the welcome page">
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
-                </button>
-                <button type="button" class="rail-toggle-btn hide-on-collapse" id="themeBtn" onclick="toggleTheme()" title="Switch Dark / Light Theme">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
                 </button>
             </div>
         </div>
@@ -461,18 +938,48 @@
                     </button>
                 </div>
 
+                <div class="pulse-toolbar">
+                    <label class="pulse-search">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <input type="search" id="pulseSearch" placeholder="Search posts..." aria-label="Search posts" autocomplete="off" oninput="searchPulse(this.value)">
+                    </label>
+                    <label class="pulse-sort">
+                        <span>Sort</span>
+                        <span class="pulse-select">
+                            <select id="pulseSort" onchange="setPulseSort(this.value)">
+                                <option value="velocity">Velocity</option>
+                                <option value="views">Views</option>
+                                <option value="latest">Latest</option>
+                            </select>
+                        </span>
+                    </label>
+                </div>
+
                 <div class="pulse-filters-row">
-                    <div class="filter-group" id="pulseCatGroup">
-                        <button type="button" class="f-pill active" onclick="filterPulseCat('all', this)">All Pulse</button>
-                        <button type="button" class="f-pill" onclick="filterPulseCat('food', this)">Food &amp; Coffee</button>
-                        <button type="button" class="f-pill" onclick="filterPulseCat('tech', this)">Tech &amp; SKUs</button>
-                        <button type="button" class="f-pill" onclick="filterPulseCat('beauty', this)">Beauty &amp; Retail</button>
+                    <div class="filter-group" id="pulseCatGroup" role="group" aria-label="Category">
+                        <button type="button" class="f-pill active" data-cat="all" onclick="filterPulseCat('all', this)">All Pulse</button>
+                        <button type="button" class="f-pill" data-cat="food" onclick="filterPulseCat('food', this)">Food &amp; Coffee</button>
+                        <button type="button" class="f-pill" data-cat="tech" onclick="filterPulseCat('tech', this)">Tech &amp; SKUs</button>
+                        <button type="button" class="f-pill" data-cat="beauty" onclick="filterPulseCat('beauty', this)">Beauty &amp; Retail</button>
                     </div>
-                    <div class="filter-group" id="pulsePlatGroup">
-                        <button type="button" class="f-pill active" onclick="filterPulsePlat('all', this)">All Platforms</button>
-                        <button type="button" class="f-pill" onclick="filterPulsePlat('tiktok', this)">TikTok</button>
-                        <button type="button" class="f-pill" onclick="filterPulsePlat('instagram', this)">Instagram</button>
-                        <button type="button" class="f-pill" onclick="filterPulsePlat('facebook', this)">Facebook</button>
+                    <div class="plat-filter-wrap" id="pulsePlatGroup">
+                        <button type="button" class="plat-trigger" id="platTrigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="platPop" onclick="togglePlatPopover()">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                            <span>Filter</span>
+                            <b class="plat-count" id="platCount" hidden>0</b>
+                        </button>
+                        <div class="plat-pop" id="platPop" role="dialog" aria-label="Select platforms" hidden>
+                            <h2>Select platforms</h2>
+                            <div class="plat-list" id="platList">
+                                <label class="plat-opt"><span>TikTok</span><input type="checkbox" value="tiktok"></label>
+                                <label class="plat-opt"><span>Instagram</span><input type="checkbox" value="instagram"></label>
+                                <label class="plat-opt"><span>Facebook</span><input type="checkbox" value="facebook"></label>
+                            </div>
+                            <div class="plat-pop-actions">
+                                <button type="button" class="plat-cancel" onclick="cancelPlatPopover()">Cancel</button>
+                                <button type="button" class="plat-ok" onclick="applyPlatPopover()">Okay</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -503,6 +1010,19 @@
         <!-- PAGE 3: VISUAL RESULTS DASHBOARD -->
         <section id="view-results" class="view-page">
             <div class="results-container">
+                <div class="results-empty" id="resultsEmpty">
+                    <div class="results-empty-icon" aria-hidden="true">
+                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+                    </div>
+                    <h1>No comparison yet</h1>
+                    <p>Visual results appear after you compare two brands or products. Nothing is shown until you run one.</p>
+                    <div class="results-empty-actions">
+                        <button type="button" class="btn-res primary" onclick="startNewComparison()">Start a comparison</button>
+                        <button type="button" class="btn-res" onclick="switchView('pulse')">Browse trending</button>
+                    </div>
+                </div>
+
+                <div id="resultsBody" hidden>
                 <div class="res-header">
                     <div>
                         <div class="res-nav-links">
@@ -516,7 +1036,7 @@
                         </div>
                     </div>
                     <div class="res-actions">
-                        <button type="button" class="btn-res" onclick="bookmarkCurrentComparison()">Bookmark</button>
+                        <button type="button" class="btn-res" id="btnBookmark" aria-pressed="false" onclick="bookmarkCurrentComparison()">Bookmark</button>
                         <button type="button" class="btn-res" onclick="downloadNormalizedCSV()">Export CSV</button>
                         <button type="button" class="btn-res primary" onclick="window.print()">Export Pitch PDF / PNG</button>
                     </div>
@@ -616,7 +1136,13 @@
                     <button type="button" class="details-btn" onclick="switchView('compare')">&larr; Compare something else</button>
                     <button type="button" class="details-btn" onclick="switchView('pulse')">See what is trending now</button>
                 </div>
+                </div><!-- /#resultsBody -->
             </div>
+        </section>
+
+        <!-- PAGE 4: SETTINGS (rendered by script.js) -->
+        <section id="view-settings" class="view-page">
+            <div class="stg-container" id="settingsRoot"></div>
         </section>
     </div>
 </div>
@@ -642,5 +1168,6 @@
 <script src="js/script.js" defer></script>
 <script src="js/landing.js" defer></script>
 <script src="js/auth.js" defer></script>
+<script src="js/mqt-ext.js" defer></script>
 </body>
 </html>
