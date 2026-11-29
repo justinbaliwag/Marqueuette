@@ -41,8 +41,9 @@
     const GLIDE_MS = 850;
     let animating = false;
     let animTimer = 0;
+    const WHEEL_PAUSE_MS = 120;   // a gap this long always counts as a new gesture
     let lastWheelAt = 0;
-    let lastWheelAbs = 0;
+    let jumpAbs = 0;              // strength of the delta that started the current jump
 
     const lockFor = ms => {
         animating = true;
@@ -94,11 +95,13 @@
 
         const now = performance.now();
         const abs = Math.abs(dy);
-        // a new gesture = a pause since the last event, or a delta that grows
-        // (trackpad momentum only ever shrinks, so it can't trigger a 2nd jump)
-        const fresh = now - lastWheelAt > 120 || abs > lastWheelAbs + 4;
+        // A new jump is allowed after a real pause, or when the wheel is still at
+        // least as strong as the one that started the last jump: a mouse wheel
+        // repeats the same delta every notch, so spinning keeps paging notch by
+        // notch, while trackpad momentum only ever gets weaker and cannot chain
+        // a second jump of its own.
+        const fresh = now - lastWheelAt > WHEEL_PAUSE_MS || abs >= jumpAbs * 0.85;
         lastWheelAt = now;
-        lastWheelAbs = abs;
 
         // a section is gliding to its position: swallow the input
         if (animating) { e.preventDefault(); return; }
@@ -113,6 +116,7 @@
 
         // At / near the edge: snap exactly to the edge, or move to the next section
         e.preventDefault();
+        if (fresh) jumpAbs = abs;
         move(dy, fresh);
     }, { passive: false });
 
