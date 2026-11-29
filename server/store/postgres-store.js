@@ -17,15 +17,21 @@ const STOP_WORDS = new Set([
     'and', 'vs', 'versus', 'the', 'for', 'with', 'from', 'that', 'this', 'are', 'was', 'has'
 ]);
 
-/* Created once per process. ssl is on unless the host is local, because
-   hosted Postgres (Neon, Render) refuses plain connections. */
-const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: /localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL || '')
-        ? false
-        : { rejectUnauthorized: false },
-    max: 5
-});
+/* Created once per process, on first use. ssl is on unless the host is local,
+   because hosted Postgres (Neon, Render) refuses plain connections.
+
+   configure() takes the address that settings already cleaned, so a value
+   pasted with a label or quotes can never turn into a host called "base". */
+let pool = null;
+
+function configure(url) {
+    if (pool || !url) return;
+    pool = new Pool({
+        connectionString: url,
+        ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false },
+        max: 5
+    });
+}
 
 let schemaReady = null;
 
@@ -139,4 +145,4 @@ async function stats() {
     };
 }
 
-module.exports = { savePosts, findPosts, stats, ensureSchema };
+module.exports = { configure, savePosts, findPosts, stats, ensureSchema };
