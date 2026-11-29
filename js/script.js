@@ -146,6 +146,16 @@
     const PULSE_POSTS = DATA_SOURCE.posts;
 
     /* ==================== 3. STATE & MATCHUP DATA ==================== */
+    /* The demo's starting list of recent comparisons. It comes back whenever the
+       visit resets, so the sidebar is never empty on a fresh clone. */
+    const SEED_RECENTS = [
+        { query: 'Jollibee vs McDo', cat: 'brand', pinned: true },
+        { query: 'KKOPI vs BigBrew', cat: 'brand', pinned: true },
+        { query: 'iPhone 16 Pro vs Galaxy S24 Ultra', cat: 'product', pinned: false },
+        { query: 'Nike Air Max Dn vs Adidas Ultraboost 5', cat: 'product', pinned: false },
+        { query: 'Rhode vs Rare Beauty', cat: 'brand', pinned: false }
+    ];
+
     const state = {
         category: 'brand', // 'brand' | 'product'
         sovMode: 'mentions',
@@ -163,13 +173,7 @@
         activeQuery: 'Jollibee vs McDo',
         activeProfiles: [],
         explainEvidence: [],
-        recentHistory: [
-            { query: 'Jollibee vs McDo', cat: 'brand', pinned: true },
-            { query: 'KKOPI vs BigBrew', cat: 'brand', pinned: true },
-            { query: 'iPhone 16 Pro vs Galaxy S24 Ultra', cat: 'product', pinned: false },
-            { query: 'Nike Air Max Dn vs Adidas Ultraboost 5', cat: 'product', pinned: false },
-            { query: 'Rhode vs Rare Beauty', cat: 'brand', pinned: false }
-        ]
+        recentHistory: SEED_RECENTS.map(r => ({ ...r }))
     };
 
     /* ==================== 4. ENTITY RESOLUTION ==================== */
@@ -184,6 +188,52 @@
     }
 
     /* ==================== 5. RENDER COMPARE PAGE & SIDEBAR ==================== */
+    /* Recent comparisons belong to the account, not to this visit. Each one is
+       sent to the server as it happens; on sign-in the saved list is read back,
+       so signing out and back in brings it. A guest keeps only the visit list. */
+    function rememberComparison(query, cat) {
+        if (!window.mqAccount || !window.mqAccount()) return;
+        fetch('/api/auth/history', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ query, cat: cat === 'product' ? 'product' : 'brand' })
+        }).catch(() => {});
+    }
+
+    /* Read the saved list for the signed-in account and show it in the sidebar.
+       A signed-in sidebar shows ONLY this account's rows: the demo seeds and
+       whatever the previous account left on screen are dropped, so two people
+       on the same computer never see each other's comparisons. */
+    window.mqLoadHistory = function() {
+        if (!window.mqAccount || !window.mqAccount()) return Promise.resolve(false);
+        return fetch('/api/auth/history', { credentials: 'include' })
+            .then(r => r.json())
+            .then(data => {
+                if (!data || !data.signedIn) return false;
+                const saved = (data.history || [])
+                    .filter(item => item && item.query)
+                    .map(item => ({ query: String(item.query), cat: item.cat === 'product' ? 'product' : 'brand', pinned: false }));
+                state.recentHistory = saved;
+                renderSidebarRecents();
+                return saved.length > 0;
+            })
+            .catch(() => false);
+    };
+
+    /* Signing out, or clearing the list on purpose, also clears it on the server. */
+    window.mqClearServerHistory = function() {
+        if (!window.mqAccount || !window.mqAccount()) return;
+        fetch('/api/auth/history/clear', { method: 'POST', credentials: 'include' }).catch(() => {});
+    };
+
+    /* Back to the visit list when the signed-in account leaves: the saved rows
+       are gone from the screen, and the demo seeds come back. */
+    window.mqResetHistory = function() {
+        state.recentHistory = SEED_RECENTS.map(r => ({ ...r }));
+        renderSidebarRecents();
+    };
+
     function renderCompareSuggestions() {
         const list = MATCHUP_SUGGESTIONS[state.category];
         const icons = {
@@ -208,6 +258,15 @@
 
     function renderSidebarRecents() {
         document.getElementById('recentCountLabel').textContent = state.recentHistory.length;
+        const signedIn = !!(window.mqAccount && window.mqAccount());
+        if (!state.recentHistory.length) {
+            /* Never leave a blank list: a signed-in newcomer gets a hint, and
+               everyone else sees the demo rows. */
+            document.getElementById('sidebarRecentList').innerHTML = signedIn
+                ? '<p class="recent-empty">No comparisons yet. Run one and it is saved with your account.</p>'
+                : '<p class="recent-empty">Nothing here yet. Run a comparison to see it.</p>';
+            return;
+        }
         document.getElementById('sidebarRecentList').innerHTML = state.recentHistory.map(item => `
             <button type="button" class="recent-chat-row" onclick="executeComparison(${jsq(item.query)}, ${jsq(item.cat)})">
                 <span class="r-label">${esc(item.query)}</span>
@@ -1230,6 +1289,7 @@
         if (!state.recentHistory.some(r => r.query.toLowerCase() === state.activeQuery.toLowerCase())) {
             state.recentHistory.unshift({ query: state.activeQuery, cat: profiles[0].type, pinned: false });
             renderSidebarRecents();
+            rememberComparison(state.activeQuery, profiles[0].type);
         }
 
         switchView('results');
@@ -1716,6 +1776,7 @@
                 case 'clear-recent':
                     state.recentHistory = [];
                     renderSidebarRecents();
+                    if (window.mqClearServerHistory) window.mqClearServerHistory();
                     toast('Recent comparisons cleared');
                     renderSettings();
                     break;
@@ -1736,6 +1797,7 @@
                 case 'cd-yes':
                     state.bookmarks = [];
                     state.recentHistory = [];
+                    if (window.mqClearServerHistory) window.mqClearServerHistory();
                     state.settingsConfirm = null;
                     updateBookmarkBtn();
                     renderSidebarRecents();

@@ -16,7 +16,12 @@ const source = requested === 'live' && hasToken ? 'live' : 'sample';
 /* Google sign-in reads its values here too, so auth.js never touches process.env. */
 const port = Number(process.env.PORT) || 3000;
 
+/* A hosted database is optional. With no DATABASE_URL the app keeps its
+   small local JSON file, so a fresh clone runs with no setup and no keys. */
+const databaseUrl = (process.env.DATABASE_URL || '').trim();
+
 module.exports = {
+    databaseUrl,
     source,
     apifyToken: source === 'live' ? process.env.APIFY_TOKEN.trim() : null,
     port,

@@ -11,7 +11,7 @@
    time you ask it the same question.
    ==================================================================== */
 
-const store = require('../store/post-store');
+const store = require('../store');
 
 /* Measured fields a match-up can be explained with. */
 const METRICS = {
@@ -33,9 +33,9 @@ function chooseChart(data) {
     return 'split';
 }
 
-function safeFind(query) {
+async function safeFind(query) {
     try {
-        return store.findPosts(query, 20);
+        return await store.findPosts(query, 20);
     } catch (_) {
         return [];
     }
@@ -45,8 +45,8 @@ function safeFind(query) {
  * Step 1 - retrieval. Pull the saved posts for the entities in the
  * question and count how many each one actually shows up in.
  */
-function retrieve(query, entities) {
-    const posts = safeFind(query);
+async function retrieve(query, entities) {
+    const posts = await safeFind(query);
     const names = (entities || []).map(e => String(e.name || e).toLowerCase());
 
     const hits = names.map(name => ({
@@ -61,7 +61,7 @@ function retrieve(query, entities) {
  * The whole explain action: given already-computed profiles, return a
  * plain answer plus the chart the page should draw to back it up.
  */
-function explain(query, profiles) {
+async function explain(query, profiles) {
     const entities = (profiles || []).map(p => ({
         name: p.name,
         mentions: Number(p.mentions || 0),
@@ -78,7 +78,7 @@ function explain(query, profiles) {
         };
     }
 
-    const retrieved = retrieve(query, entities);
+    const retrieved = await retrieve(query, entities);
     const chart = chooseChart({ entities });
 
     const total = entities.reduce((s, e) => s + e.mentions, 0) || 1;
