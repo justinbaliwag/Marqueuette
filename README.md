@@ -6,6 +6,10 @@
 >
 > **No sign-up needed to demo:** with no `.env` file the app runs on built-in **sample posts** and
 > shows a **Sample data** badge. Copy `.env.example` to `.env` only if you want live TikTok posts.
+>
+> **No database needed either:** with no `.env` file, accounts, posts and history live in plain
+> JSON files, so a fresh clone runs with `npm install` + `npm start` and nothing else. A Postgres
+> line (`DATABASE_URL`) is only needed once the site is **deployed** — see section 6.
 
 This repository contains the source code for the **Marqueuet** project. If you are new to Git and GitHub, this guide explains the core concepts and provides the exact terminal commands needed to collaborate effectively without overwriting each other's work.
 
@@ -18,7 +22,10 @@ server/                  (the back end, same shape as the browser side)
 ├── edge/routes.js       (web routes: search, posts, explain, auth)
 ├── use-cases/           (what the app does: search-posts, explain-decision)
 ├── cleaning/pipeline.js (rules that drop spam, reposts and off-topic posts)
-├── store/post-store.js  (saves cleaned posts to data/posts.json)
+├── store/index.js       (picks the store: Postgres if DATABASE_URL is set, else JSON)
+├── store/post-store.js  (JSON store: saves cleaned posts to data/posts.json)
+├── store/postgres-store.js (Postgres store: same three jobs, real tables)
+├── store/account-store.js  (accounts, sessions and per-account history)
 ├── adapters/            (outside sources: sample data, TikTok via Apify)
 ├── config/settings.js   (the one file that picks the data source)
 ├── auth.js              (local sign up / sign in / guest + Google)
@@ -61,6 +68,9 @@ README.md                  (Team documentation & deployment guides)
 * **`ports/` + `adapters/`**: Small labelled doors and the plugs behind them. Sample data and real TikTok are two plugs for the same door.
 * **`composition/app.js`**: The single file that chooses which plug is in use. Swapping sample data for live posts is one line here, not a rewrite.
 * **`demo-data.js`**: Holds every sample number the app shows. Change this file only, and the whole demo shows a different dataset.
+* **`store/index.js`**: The one file that chooses the storage. No `DATABASE_URL` means the JSON files, so the professor's clone still runs with no setup.
+* **`store/postgres-store.js`** + **`store/account-store.js`**: Postgres tables for cleaned posts, accounts, sessions and history. History is filed under the account's internal id, never the email.
+
 ---
 
 ## 1. What is "Cloning"?
@@ -161,3 +171,59 @@ Once your branch is pushed:
 3. Add a concise title and description summarizing what was added or changed.
 4. Click **Create pull request**.
 5. Alert your teammates to review your updates. Once approved, merge the Pull Request into `main`.
+
+---
+
+## 6. Database (optional: Postgres / Neon)
+
+The app stores cleaned posts, accounts, sessions and per-account comparison history.
+It runs with **no database at all**: the JSON files under `server/data/` and `server/.data/`
+keep everything, and that is what a fresh clone uses.
+
+A hosted database is only needed when the site is **deployed**, because free hosts
+(Render, Vercel) wipe their disk on every restart — accounts and history would vanish.
+
+**Turn it on:**
+
+1. Create a free database at [Neon](https://neon.com) (or any Postgres host) and copy its
+   connection string.
+2. Add one line to `.env`:
+
+```
+DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
+```
+
+3. Restart with `Ctrl + C` then `npm start`.
+
+**How to tell which one is in use:** open
+`http://localhost:3000/api/store/stats` — the reply ends with `"store":"postgres"` or
+`"store":"json"`. Tables are created by the app on first use; nothing to import.
+
+If the database is unreachable the server keeps running and answers
+`503 Database unavailable` instead of crashing.
+
+---
+
+## 7. Deploying to Render (free)
+
+The clone-and-run steps above work on any computer. For a live site:
+
+1. Create a **Web Service** on [Render](https://render.com), connect this GitHub repo,
+   branch `main`.
+2. Build command: `npm install` — Start command: `npm start`.
+3. Add these **Environment Variables** in Render (never put them in the repo):
+
+| Key | Value |
+| --- | --- |
+| `DATABASE_URL` | your Neon connection string |
+| `GOOGLE_CLIENT_ID` | from Google Cloud Console (optional) |
+| `GOOGLE_CLIENT_SECRET` | from Google Cloud Console (optional) |
+| `GOOGLE_REDIRECT_URI` | `https://YOUR-APP.onrender.com/api/auth/google/callback` |
+
+4. Add that same callback address to your OAuth client in Google Cloud Console, or Google
+   will refuse the sign-in.
+5. Render's free instance sleeps after ~15 minutes idle; the first visit after that takes
+   about a minute to wake.
+
+**Never commit `.env`** — it holds your database password and Google secret, and Git already
+ignores it.
