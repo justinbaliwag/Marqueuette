@@ -778,14 +778,14 @@
         <!-- SECTION 4 — FINAL CTA -->
             <div class="mqt-ext-page" id="mqtPageCta">
             <section class="mqt-ext-cta" aria-labelledby="mqtCtaTitle" data-reveal="pop">
-                <span class="mqt-ext-ring mqt-ext-ring--1" aria-hidden="true"></span>
-                <span class="mqt-ext-ring mqt-ext-ring--2" aria-hidden="true"></span>
-                <span class="mqt-ext-ring mqt-ext-ring--3" aria-hidden="true"></span>
                 <div class="mqt-ext-cta-inner">
-                    <span class="mqt-ext-badge" data-reveal><i class="mqt-ext-dot" aria-hidden="true"></i>Live Public Intelligence</span>
                     <h2 class="mqt-ext-cta-h2" id="mqtCtaTitle" data-reveal>The world is already telling you what it wants next. Are you listening?</h2>
-                    <p class="mqt-ext-sub" data-reveal>Replace guesswork and endless scrolling with citation-backed social OSINT. Run your first head-to-head comparison in seconds.</p>
-                    <div data-reveal>
+                    <div class="mqt-map-wrap" data-reveal>
+                        <div id="mqtWorldMap" class="mqt-map-host" aria-label="World map"></div>
+                        <div class="mqt-map-tip" id="mapTip" hidden></div>
+                    </div>
+                    <p class="mqt-map-note" id="mapSampleNote" hidden>User counts are sample demo numbers, not measurements.</p>
+                    <div class="mqt-cta-action">
                         <button class="button-02" id="ctaGetStartedBtn" type="button" data-mqt="launch">
                             <span class="inner">Get Started</span>
                             <span class="circle"><span>&rarr;</span></span>
@@ -1160,8 +1160,12 @@
 <script src="js/domain/matchup.js" defer></script>
 <script src="js/domain/verdict.js" defer></script>
 <script src="js/domain/explainer.js" defer></script>
+<script src="js/domain/country-stats.js" defer></script>
+<script src="js/domain/world-map.js" defer></script>
 <script src="js/ports/ports.js" defer></script>
 <script src="js/data/demo-data.js" defer></script>
+<script src="js/data/world-map.js" defer></script>
+<script src="js/data/country-users.js" defer></script>
 <script src="js/adapters/sample-source.js" defer></script>
 <script src="js/adapters/explain-gateway.js" defer></script>
 <script src="js/adapters/post-gateway.js" defer></script>
@@ -1172,5 +1176,6 @@
 <script src="js/landing.js" defer></script>
 <script src="js/auth.js" defer></script>
 <script src="js/mqt-ext.js" defer></script>
+<script src="js/script-landing-map.js" defer></script>
 </body>
 </html>

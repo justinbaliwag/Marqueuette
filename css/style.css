@@ -298,18 +298,58 @@
                 justify-content: center;
             }
 
-            /* 4 — FINAL CTA (the footer is overlaid on the bottom of this screen) */
+            /* 4 — FINAL CTA (no box — the map uses the whole screen) */
             .landing > main > .mqt-ext-wrapper > .mqt-ext-page {
                 display: flex;
-                align-items: center;
+                align-items: stretch;
                 justify-content: center;
-                padding: 84px 0 calc(var(--pv-foot) + 24px);
+                padding: 88px 0 calc(var(--pv-foot) + 12px);
             }
 
             .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta {
+                display: flex;
+                flex-direction: column;
                 width: min(1180px, calc(100% - 56px));
                 margin: 0 auto;
-                padding: clamp(48px, 8vh, 88px) 28px;
+                padding: 4px 20px 0;
+                overflow: visible;
+                border: 0;
+                border-radius: 0;
+                background: none;
+                box-shadow: none;
+            }
+
+            .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner {
+                flex: 1 1 auto;
+                min-height: 0;
+                width: 100%;
+                justify-content: center;
+            }
+
+            .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner > .mqt-ext-cta-h2 {
+                max-width: 40ch;
+                margin: 0 auto 10px;
+                font-size: clamp(1.31rem, 2.2vw, 1.95rem);
+            }
+
+            .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner > .mqt-map-wrap {
+                flex: 0 1 auto;
+                min-height: 0;
+                height: min(62vh, 620px);
+                max-width: 1200px;
+                margin: 6px auto 4px;
+            }
+
+            .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner > .mqt-map-wrap > .mqt-map-host {
+                aspect-ratio: 1010 / 666;
+                width: auto;
+                height: 100%;
+                max-height: 100%;
+                margin: 0 auto;
+            }
+
+            .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner > .mqt-map-note {
+                margin: 0 auto 14px;
             }
 
             /* FOOTER — sits over the bottom of screen 4 so it adds no extra scroll stop */
@@ -363,8 +403,12 @@
                 }
 
                 .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta {
-                    width: calc(100% - 32px);
-                    padding: 44px 20px;
+                    width: calc(100% - 24px);
+                    padding: 0 8px;
+                }
+
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner > .mqt-map-wrap {
+                    min-height: 150px;
                 }
 
                 .landing > .pv-footer {
@@ -375,6 +419,47 @@
 
                 .landing > .pv-footer > span:nth-child(even) {
                     display: none;
+                }
+            }
+
+            /* SHORT SCREENS — laptop panels under ~800px tall */
+            @media (max-height: 800px) {
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-page {
+                    padding: 56px 0 calc(var(--pv-foot) + 8px);
+                }
+
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner > .mqt-ext-cta-h2 {
+                    margin-bottom: 6px;
+                    font-size: clamp(1.2rem, 1.9vw, 1.7rem);
+                }
+
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner > .mqt-map-wrap {
+                    height: min(52vh, 470px);
+                    margin: 4px auto 2px;
+                }
+
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner > .mqt-map-note {
+                    margin: 0 auto 10px;
+                }
+            }
+
+            /* VERY SHORT SCREENS — under ~700px tall */
+            @media (max-height: 700px) {
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-page {
+                    padding: 40px 0 calc(var(--pv-foot) + 4px);
+                }
+
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner > .mqt-ext-cta-h2 {
+                    font-size: clamp(1.05rem, 1.65vw, 1.4rem);
+                }
+
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner > .mqt-map-wrap {
+                    height: min(46vh, 380px);
+                }
+
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta-actions,
+                .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner > .mqt-cta-action {
+                    margin-top: 0;
                 }
             }
 
