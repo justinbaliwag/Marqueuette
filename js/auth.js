@@ -17,6 +17,7 @@
 
     let state = { user: null, guest: false, mode: 'signup' };
     let busy = false;
+    let pendingEmail = '';
 
     /* ------------------------------ build UI ------------------------------ */
     const scrim = document.createElement('div');
@@ -39,7 +40,7 @@
 
         <form id="mqAuthForm" novalidate>
           <div class="mq-field" id="mqNameField" hidden>
-            <label for="mqName">Your name <span aria-hidden="true">(optional)</span></label>
+            <label for="mqName">What do you want to be called? <span aria-hidden="true">(optional)</span></label>
             <input id="mqName" type="text" autocomplete="name" placeholder="Juan" maxlength="60">
           </div>
 
@@ -57,6 +58,11 @@
 
           <button type="submit" class="mq-auth-primary" id="mqSubmit">Create account</button>
         </form>
+
+        <div class="mq-auth-success" id="mqSuccessPanel" hidden>
+          <p class="mq-auth-success-lead" id="mqSuccessLead"></p>
+          <button type="button" class="mq-auth-primary" id="mqSuccess">Sign in now</button>
+        </div>
 
         <div class="mq-auth-msg" id="mqMsg" role="status" aria-live="polite"></div>
 
@@ -92,6 +98,9 @@
     const emailHint = scrim.querySelector('#mqEmailHint');
     const passHint = scrim.querySelector('#mqPassHint');
     const submitBtn = scrim.querySelector('#mqSubmit');
+    const successBtn = scrim.querySelector('#mqSuccess');
+    const successPanel = scrim.querySelector('#mqSuccessPanel');
+    const successLead = scrim.querySelector('#mqSuccessLead');
     const msgEl = scrim.querySelector('#mqMsg');
     const googleBtn = scrim.querySelector('#mqGoogle');
     const guestBtn = scrim.querySelector('#mqGuest');
@@ -107,12 +116,19 @@
     if (header) header.insertBefore(chip, header.querySelector('.pv-cta-pill'));
 
     function paintChip() {
+        const miniAvatar = document.getElementById('userMiniAvatar');
+        const miniName = document.getElementById('userMiniName');
+        if (miniAvatar && miniName) {
+            const label = state.user ? (state.user.name || state.user.email) : 'Brand Strategist';
+            miniAvatar.textContent = state.user ? label.charAt(0).toUpperCase() : 'S';
+            miniName.textContent = label;
+        }
         if (!chip) return;
         if (state.user) {
             chip.classList.add('is-on');
             chip.querySelector('.mq-user-avatar').textContent = (state.user.name || state.user.email).charAt(0).toUpperCase();
             chip.querySelector('.mq-user-name').textContent = state.user.name || state.user.email;
-            chip.title = state.user.email + ' — click to sign out';
+            chip.title = state.user.email + ' — click to go to the welcome page';
         } else if (state.guest) {
             chip.classList.add('is-on');
             chip.querySelector('.mq-user-avatar').textContent = 'G';
@@ -124,9 +140,20 @@
     }
 
     chip.addEventListener('click', () => {
-        if (state.user) signOut();
-        else openSheet('signin');
+        // Standing on the landing page while signed in: the chip is the way back
+        // there, not a silent sign-out. Signing out is a real button in the app.
+        if (state.user) { closeSheet(); if (window.showHeroLanding) window.showHeroLanding(); return; }
+        // A guest gets a real way back in, instead of a browser flag that is
+        // easy to lose. The landing page stays signed out until they choose.
+        if (state.guest) { endGuest(); openSheet('signin'); return; }
+        openSheet('signin');
     });
+
+    function endGuest() {
+        state.guest = false;
+        try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
+        paintChip();
+    }
 
     /* ------------------------------ messages ------------------------------ */
     function say(text, kind) {
@@ -146,6 +173,8 @@
     function setMode(mode) {
         state.mode = mode;
         const signup = mode === 'signup';
+        form.hidden = false;
+        successPanel.hidden = true;
         tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.mode === mode)));
         nameField.hidden = !signup;
         passInput.autocomplete = signup ? 'new-password' : 'current-password';
@@ -154,6 +183,9 @@
         subEl.textContent = signup
             ? 'Make an account to keep your matchups, or try it as a guest first.'
             : 'Sign in to pick up where you left off.';
+        googleBtn.hidden = !googleAvailable;
+        if (googleOr) googleOr.hidden = !googleAvailable;
+        guestBtn.hidden = mode !== 'signup';
         submitBtn.textContent = signup ? 'Create account' : 'Sign in';
         say('');
         passHint.textContent = '';
@@ -231,8 +263,26 @@
             state.guest = false;
             try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
             paintChip();
-            say('Signed in. Opening your workspace…', 'ok');
-            setTimeout(() => { closeSheet(); enterApp(); }, 700);
+            if (state.mode === 'signup') {
+                // Sign-up ends on the success message: the account exists, so the
+                // person reads it and then signs in on purpose.
+                form.hidden = true;
+                successPanel.hidden = false;
+                pendingEmail = email;
+                const who = r.user.name ? `${r.user.name} (${r.user.email})` : r.user.email;
+                titleEl.textContent = 'Account created';
+                subEl.textContent = 'It is saved on this computer. Sign in with the same email and password.';
+                say(`Account created for ${who}. Sign in to open your workspace.`, 'ok');
+                successLead.textContent = `Sign in as ${who} to open your workspace. Your email is filled in for you.`;
+                try { await fetch(API + '/signout', { method: 'POST', credentials: 'include' }); } catch (_) {}
+                state.user = null;
+                paintChip();
+                if (window.paintAccount) window.paintAccount();
+            } else {
+                say('Signed in. Opening your workspace…', 'ok');
+                if (window.paintAccount) window.paintAccount();
+                setTimeout(() => { closeSheet(); enterApp(); }, 700);
+            }
         } catch (err) {
             const reason = (err.data && err.data.reason) || err.message || 'Something went wrong.';
             say(reason);
@@ -263,6 +313,15 @@
         paintChip();
         closeSheet();
         enterApp();
+    });
+
+    successBtn.addEventListener('click', () => {
+        const created = pendingEmail;
+        setMode('signin');
+        if (created) emailInput.value = created;
+        passInput.value = '';                 // never carry the old password over
+        say(created ? `Sign in as ${created}.` : 'Sign in to continue.', 'ok');
+        emailInput.focus();
     });
 
     /* --------------------------- open / close ----------------------------- */
@@ -388,11 +447,90 @@
         try { await fetch(API + '/signout', { method: 'POST', credentials: 'include' }); } catch (_) {}
         state.user = null;
         state.guest = false;
+        pendingEmail = '';
+        nameInput.value = '';
+        passInput.value = '';
         try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
         paintChip();
-        say('');
+        if (window.showHeroLanding) window.showHeroLanding();
+        setMode('signin');
         openSheet('signin');
+        say('You are signed out. Sign in again whenever you are ready.', 'ok');
     }
+    window.mqSignOut = signOut;
+
+    /* What the sidebar profile shows: the signed-in account, or null for guest. */
+    window.mqAccount = () => state.user;
+
+    /* ------------------------- sign-out confirmation ------------------------ */
+    /* Signing out deletes the session on the server, so the button asks first
+       instead of dropping someone out of the workspace on a mis-click. */
+    let confirmScrim = null;
+    let confirmDone = null;
+
+    function buildConfirm() {
+        const el = document.createElement('div');
+        el.className = 'mq-confirm-scrim';
+        el.setAttribute('role', 'dialog');
+        el.setAttribute('aria-modal', 'true');
+        el.setAttribute('aria-labelledby', 'mqConfirmTitle');
+        el.hidden = true;
+        el.innerHTML = `
+          <div class="mq-confirm-card" role="document">
+            <h3 class="mq-confirm-title" id="mqConfirmTitle">Sign out?</h3>
+            <p class="mq-confirm-text">You will leave the workspace and go back to the welcome page. Your account stays saved on this computer, so you can sign in again any time.</p>
+            <div class="mq-confirm-actions">
+              <button type="button" class="mq-confirm-btn" id="mqConfirmStay">Stay signed in</button>
+              <button type="button" class="mq-confirm-btn mq-confirm-btn--go" id="mqConfirmGo">Sign out</button>
+            </div>
+          </div>`;
+        document.body.appendChild(el);
+        el.querySelector('#mqConfirmStay').addEventListener('click', () => closeConfirm(false));
+        el.querySelector('#mqConfirmGo').addEventListener('click', () => closeConfirm(true));
+        el.addEventListener('click', e => { if (e.target === el) closeConfirm(false); });
+        return el;
+    }
+
+    function closeConfirm(goAhead) {
+        if (!confirmScrim) return;
+        confirmScrim.hidden = true;
+        document.documentElement.classList.remove('mq-auth-lock');
+        const done = confirmDone;
+        confirmDone = null;
+        if (done) done(goAhead);
+    }
+
+    function askSignOut() {
+        if (!confirmScrim) confirmScrim = buildConfirm();
+        return new Promise(resolve => {
+            confirmDone = resolve;
+            document.documentElement.classList.add('mq-auth-lock');
+            confirmScrim.hidden = false;
+            setTimeout(() => {
+                const stay = confirmScrim.querySelector('#mqConfirmStay');
+                if (stay) stay.focus();
+            }, 30);
+        });
+    }
+
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && confirmScrim && !confirmScrim.hidden) {
+            e.preventDefault();
+            closeConfirm(false);
+        }
+    });
+
+    /* The app sidebar has a real sign-out button; it asks first, then signs out. */
+    const signOutBtn = document.getElementById('signOutBtn');
+    if (signOutBtn) signOutBtn.addEventListener('click', async () => {
+        const goAhead = await askSignOut();
+        if (goAhead) signOut();
+    });
+
+    /* A guest is a browser flag, so leaving the app and coming back to the
+       landing page used to ask them to sign in again. This page is the same
+       single page, so the flag survives a view switch; it is only dropped
+       when the person chooses to sign out. */
 
     /* Coming back from Google: the server redirects to /?auth=google or
        /?auth=error&reason=... so the page can say what happened. */
@@ -410,6 +548,7 @@
             if (state.user) {
                 try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
                 paintChip();
+                if (window.paintAccount) window.paintAccount();
                 openSheet('signin');
                 say(`Signed in as ${state.user.name || state.user.email}.`, 'ok');
                 setTimeout(() => { closeSheet(); enterApp(); }, 700);

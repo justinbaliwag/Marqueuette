@@ -843,13 +843,16 @@
 
         <div class="sidebar-bottom">
             <div class="user-mini" id="userMini" role="button" tabindex="0" title="Edit your profile" aria-label="Open profile settings" onclick="openSettings('Profile')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openSettings('Profile');}">
-                <div class="avatar-badge">S</div>
+                <div class="avatar-badge" id="userMiniAvatar">S</div>
                 <div class="user-meta hide-on-collapse">
-                    <strong>Brand Strategist</strong>
+                    <strong id="userMiniName">Guest</strong>
                     <span>Pro Tier</span>
                 </div>
             </div>
             <div class="sidebar-bottom-actions">
+                <button type="button" class="rail-toggle-btn" id="signOutBtn" title="Sign out" aria-label="Sign out">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+                </button>
                 <button type="button" class="rail-toggle-btn hide-on-collapse" id="settingsBtn" onclick="openSettings('Preferences')" title="Settings" aria-label="Open settings">
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                 </button>

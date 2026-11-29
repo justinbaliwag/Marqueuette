@@ -126,26 +126,9 @@
         return (initialVelocity / 1000) * decelerationRate / (1 - decelerationRate);
     }
 
-    /* ==================== 2. DETERMINISTIC HASH & OSINT ENTITY DATABASE ==================== */
-    function hashSeed(str) {
-        let h = 1779033703 ^ str.length;
-        for (let i = 0; i < str.length; i++) {
-            h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
-            h = (h << 13) | (h >>> 19);
-        }
-        return h >>> 0;
-    }
-
-    function seededRng(seed) {
-        let a = seed >>> 0;
-        return () => {
-            let t = a += 0x6D2B79F5;
-            t = Math.imul(t ^ (t >>> 15), t | 1);
-            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-        };
-    }
-
+    /* ==================== 2. CHART COLOURS ==================== */
+    /* Numbers no longer come from a random generator: the rules in js/domain/
+       read the posts behind window.WST.source. This file only draws. */
     const PALETTE = [
         { hex: 'var(--c0)', soft: 'var(--c0-soft)', text: 'var(--c0-text)' },
         { hex: 'var(--c1)', soft: 'var(--c1-soft)', text: 'var(--c1-text)' },
@@ -189,13 +172,15 @@
         ]
     };
 
-    /* ==================== 4. ENTITY RESOLUTION & GUARDRAIL LOGIC ==================== */
+    /* ==================== 4. ENTITY RESOLUTION ==================== */
+    /* The rules for turning typed text into known names live in js/domain.
+       This file keeps only the two thin lookups the page needs. */
     function getProfile(rawName) {
         return window.WST.source.getProfiles([rawName], state.category)[0];
     }
 
     function parsePromptEntities(q) {
-        return window.WSTDomain.parsePromptEntities(q);
+        return window.WST.domain.parsePromptEntities(q);
     }
 
     /* ==================== 5. RENDER COMPARE PAGE & SIDEBAR ==================== */
@@ -1436,14 +1421,29 @@
     const catLabel = c => (c === 'product' ? 'Products' : 'Brands');
     const currentTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 
-    /* The sidebar account chip always shows the saved profile */
+    /* The sidebar account chip always shows the saved profile. When someone is
+       signed in with a local account, their account name wins over the default
+       "Guest" placeholder, so the name they signed up with is what they see. */
+    function accountName() {
+        const u = window.mqAccount && window.mqAccount();
+        if (!u) return '';
+        return u.name || u.email || '';
+    }
+
     function paintProfile() {
         const p = state.profile;
         const badge = document.querySelector('.user-mini .avatar-badge');
         const name = document.querySelector('.user-mini .user-meta strong');
-        if (badge) badge.innerHTML = p.img ? `<img alt="" src="${attr(p.img)}">` : esc(profileInitial(p));
-        if (name) name.textContent = profileName(p) || 'Guest';
+        const acct = accountName();
+        const label = acct || profileName(p);
+        if (badge) {
+            badge.innerHTML = (!acct && p.img)
+                ? `<img alt="" src="${attr(p.img)}">`
+                : esc((label || 'G').charAt(0).toUpperCase());
+        }
+        if (name) name.textContent = label || 'Guest';
     }
+    window.paintAccount = paintProfile;
 
     function listHTML(items, emptyText) {
         if (!items.length) return `<p class="stg-empty">${emptyText}</p>`;

@@ -231,6 +231,30 @@
     cursor: not-allowed;
 }
 
+/* Shown only after an account is created: the person reads the message and
+   continues on purpose instead of being dropped into the workspace. */
+.mq-auth-success {
+    width: 100%;
+    margin-top: 14px;
+    padding: 15px 16px;
+    border: 1px solid var(--line-bright, rgba(164, 228, 196, .30));
+    border-radius: 12px;
+    background: rgba(56, 229, 150, .10);
+    text-align: center;
+}
+
+.mq-auth-success[hidden] {
+    display: none;
+}
+
+.mq-auth-success-lead {
+    margin: 0 0 13px;
+    color: var(--c0-text, #6BF2B4);
+    font-family: var(--font-body);
+    font-size: 13.5px;
+    line-height: 1.55;
+}
+
 .mq-auth-google {
     width: 100%;
     display: flex;
@@ -414,4 +438,98 @@ html.mq-auth-lock body {
     .mq-auth-sheet,
     .mq-auth-primary,
     .mq-auth-google { transition-duration: .01ms; }
+}
+
+/* ---------------------- sign-out confirmation dialog ---------------------- */
+/* Signing out deletes the session on the server, so the app asks first. */
+.mq-confirm-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 960;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: radial-gradient(circle at 50% 36%, rgba(6, 21, 15, 0.72), rgba(3, 10, 7, 0.90));
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+
+.mq-confirm-scrim[hidden] {
+    display: none;
+}
+
+.mq-confirm-card {
+    width: min(392px, 100%);
+    padding: 26px 26px 22px;
+    border-radius: 20px;
+    background: var(--bg-elevated, rgba(10, 34, 24, 0.86));
+    border: 1px solid var(--line-bright, rgba(164, 228, 196, 0.30));
+    box-shadow:
+        0 40px 90px rgba(2, 9, 6, 0.66),
+        0 0 0 1px rgba(255, 255, 255, 0.05),
+        inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    color: var(--ink);
+    font-family: var(--font-body);
+}
+
+.mq-confirm-title {
+    margin: 0 0 8px;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.mq-confirm-text {
+    margin: 0 0 20px;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ink-soft, rgba(214, 240, 226, 0.72));
+}
+
+.mq-confirm-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+}
+
+.mq-confirm-btn {
+    padding: 10px 16px;
+    border-radius: 11px;
+    border: 1px solid var(--line-bright, rgba(164, 228, 196, 0.30));
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform .16s var(--ease-out-quart), background .16s, border-color .16s;
+}
+
+.mq-confirm-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.mq-confirm-btn--go {
+    border: 0;
+    background: linear-gradient(180deg, var(--c0-text, #6BF2B4), var(--c0, #38E596));
+    color: #04160E;
+    font-weight: 700;
+    box-shadow: 0 10px 26px rgba(56, 229, 150, .22), inset 0 1px 0 rgba(255, 255, 255, .5);
+}
+
+.mq-confirm-btn--go:hover {
+    background: linear-gradient(180deg, var(--c0-text, #6BF2B4), var(--c0, #38E596));
+    transform: translateY(-1px);
+}
+
+@media (max-width: 460px) {
+    .mq-confirm-scrim { align-items: flex-end; padding: 14px; }
+    .mq-confirm-card { width: 100%; border-radius: 18px; }
+    .mq-confirm-actions { flex-direction: column-reverse; }
+    .mq-confirm-btn { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mq-confirm-btn { transition-duration: .01ms; }
 }
