@@ -1,0 +1,31 @@
+# ====================================================================
+# RENDER BLUEPRINT - lets Render create the web service for you
+# --------------------------------------------------------------------
+# Render reads this file when you pick "Blueprint" instead of
+# "Web Service". It only holds the shape of the service (how to build
+# it, how to start it). The secret values below stay empty on purpose:
+# paste them in the Render dashboard, never in this file.
+# ====================================================================
+
+services:
+  - type: web
+    name: marqueuet
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/source
+    envVars:
+      - key: NODE_VERSION
+        value: 24.18.0
+      # Paste your Neon connection string (the pooled one) in the dashboard.
+      - key: DATABASE_URL
+        sync: false
+      # Google sign-in: leave empty to keep the button hidden.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # Set after the first deploy, using the real onrender.com address.
+      - key: GOOGLE_REDIRECT_URI
+        sync: false

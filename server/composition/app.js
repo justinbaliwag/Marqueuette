@@ -15,6 +15,11 @@ const routes = require('../edge/routes');
 
 function createApp() {
     const app = express();
+    /* Hosted behind a proxy (Render, Heroku, any load balancer), the visitor's
+       real address arrives in X-Forwarded-For. Trusting exactly one hop makes
+       req.ip and req.secure correct there, so the rate limit is per visitor
+       instead of per proxy. Local use is unaffected. */
+    app.set('trust proxy', 1);
     /* No CORS on purpose: the page is served from this same address, so no
        other website can read these answers with the login cookie attached. */
     app.use(express.json({ limit: '256kb' }));
