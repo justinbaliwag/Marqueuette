@@ -378,15 +378,77 @@
 .mqt-ext-wrapper .mqt-map-host {
   position: relative;
   width: 100%;
-  aspect-ratio: 1010 / 666;
+  height: auto;
   overflow: visible;
 }
 
 .mqt-ext-wrapper .mqt-map-host svg {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 100% !important;
+  height: auto !important;
   overflow: visible;
+}
+
+/* The map engine keeps a hidden list of countries for screen readers; it must
+   stay in the page, but not sit on top of the map. */
+.mqt-ext-wrapper #mqtWorldMap_access {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The third-party map engine paints white by default; keep the page's own
+   background visible behind it. */
+.mqt-ext-wrapper .mqt-map-host > svg,
+.mqt-ext-wrapper .mqt-map-host .sm_map {
+  background: transparent;
+}
+
+/* The engine's own label (id tt_sm_*) is turned off so the numbers come
+   from one place. */
+.mqt-ext-wrapper .mqt-map-host div[id^="tt_sm_"] {
+  display: none !important;
+}
+
+.mqt-ext-wrapper #mqtMapTip {
+  position: absolute;
+  z-index: 3;
+  padding: 7px 12px;
+  border: 1px solid var(--mqt-border);
+  border-radius: 10px;
+  background: var(--mqt-surface, rgba(14, 44, 31, .94));
+  color: var(--mqt-ink, #f4f9f6);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, .55);
+}
+
+#mqtMapTip.is-sample {
+  border-color: var(--mqt-emerald, #38e596);
+}
+
+/* The attribution the map's licence requires stays readable but quiet. */
+.mqt-ext-wrapper .mqt-map-credit {
+  margin: 6px auto 0;
+  color: var(--mqt-muted);
+  font-size: 11px;
+  letter-spacing: .01em;
+  opacity: .72;
+}
+
+.mqt-ext-wrapper .mqt-map-credit a {
+  color: inherit;
+  text-decoration: underline;
 }
 
 .mqt-ext-wrapper .mqt-map-svg .mqt-map-halo {

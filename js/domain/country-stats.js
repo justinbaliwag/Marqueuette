@@ -4,7 +4,7 @@
     'use strict';
 
     function data() {
-        return (window.WST_DATA && window.WST_DATA.countryUsers) || { isSample: true, counts: {} };
+        return (window.WST_DATA && window.WST_DATA.worldRegions) || { isSample: true, counts: {} };
     }
 
     // A small steady number for countries the sample list does not name, so
@@ -20,9 +20,12 @@
 
     function usersFor(code) {
         const counts = data().counts || {};
-        const key = String(code || '').toLowerCase();
-        if (Object.prototype.hasOwnProperty.call(counts, key)) return counts[key];
-        return derivedCount(key);
+        const raw = String(code || '');
+        const keys = [raw, raw.toUpperCase(), raw.toLowerCase()];
+        for (let i = 0; i < keys.length; i += 1) {
+            if (Object.prototype.hasOwnProperty.call(counts, keys[i])) return counts[keys[i]];
+        }
+        return derivedCount(raw.toUpperCase());
     }
 
     function formatCount(value) {

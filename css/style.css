@@ -335,15 +335,15 @@
             .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner > .mqt-map-wrap {
                 flex: 0 1 auto;
                 min-height: 0;
-                height: min(62vh, 620px);
+                height: auto;
                 max-width: 1200px;
                 margin: 6px auto 4px;
             }
 
             .landing > main > .mqt-ext-wrapper > .mqt-ext-page > .mqt-ext-cta > .mqt-ext-cta-inner > .mqt-map-wrap > .mqt-map-host {
-                aspect-ratio: 1010 / 666;
-                width: auto;
-                height: 100%;
+                aspect-ratio: 2 / 1;
+                width: 100%;
+                height: auto;
                 max-height: 100%;
                 margin: 0 auto;
             }
