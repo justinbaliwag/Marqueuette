@@ -160,7 +160,7 @@
         bookmarks: [],
         prefs: { platform: 'all' },
         profileSet: false,
-        profile: { first: 'Brand', last: 'Strategist', email: '', img: '' },
+        profile: { first: 'Guest', last: '', email: '', img: '' },
         settingsTab: 'Profile',
         settingsDraft: null,
         settingsConfirm: null,
@@ -1168,6 +1168,9 @@
 
     window.showHeroLanding = function(ev) {
         updateHeroTransformOrigin(ev);
+        /* Going home from the phone drawer: close the drawer too, otherwise it
+           stays open on top of the welcome page. */
+        if (window.closeMobileSidebar) window.closeMobileSidebar();
         const hero = document.getElementById('heroLanding');
         if (hero) { hero.classList.remove('is-hidden'); hero.scrollTop = 0; }
         const shell = document.getElementById('appShell');
@@ -1189,11 +1192,55 @@
             newChatBtn.classList.toggle('active', view === 'compare');
         }
         mainViewport.scrollTop = 0;
+        if (isMobileLayout()) setMobileSidebar(false);
     };
 
+    /* ---- Phone layout: the sidebar is a drawer, not a squeezed rail ----
+       On a phone a narrow 64px rail left too little room and clipped its own
+       buttons, so the whole sidebar slides in over the page instead. Closing it
+       hides it completely and leaves one small button in the top bar. */
+    const MOBILE_MQ = window.matchMedia('(max-width: 768px)');
+    function isMobileLayout() { return MOBILE_MQ.matches; }
+    function drawerScrim() { return document.getElementById('sidebarScrim'); }
+
+    function setMobileSidebar(open) {
+        if (!isMobileLayout()) return;
+        const on = !!open;
+        sidebarEl.classList.toggle('is-drawer-open', on);
+        sidebarEl.classList.remove('collapsed');
+        sidebarEl.style.width = '';
+        const scrim = drawerScrim();
+        if (scrim) scrim.classList.toggle('is-open', on);
+    }
+    window.closeMobileSidebar = function() { setMobileSidebar(false); };
+
     window.toggleSidebar = function() {
+        if (isMobileLayout()) {
+            setMobileSidebar(!sidebarEl.classList.contains('is-drawer-open'));
+            return;
+        }
         snapSidebarTo(isSidebarCollapsed, 0);
     };
+
+    /* Crossing the phone breakpoint (rotate, resize): drop the mode that no
+       longer applies, so a phone drawer never leaves a desktop rail behind. */
+    function syncSidebarLayout() {
+        if (isMobileLayout()) {
+            isSidebarCollapsed = false;
+            setMobileSidebar(false);
+        } else {
+            sidebarEl.classList.remove('is-drawer-open');
+            const scrim = drawerScrim();
+            if (scrim) scrim.classList.remove('is-open');
+            applySidebarWidth(sidebarSpring.value || 268);
+        }
+    }
+    if (MOBILE_MQ.addEventListener) MOBILE_MQ.addEventListener('change', syncSidebarLayout);
+    else if (MOBILE_MQ.addListener) MOBILE_MQ.addListener(syncSidebarLayout);
+
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && isMobileLayout() && sidebarEl.classList.contains('is-drawer-open')) setMobileSidebar(false);
+    });
 
     window.startNewComparison = function() {
         document.getElementById('guardrailCard').classList.remove('visible');
@@ -1486,8 +1533,8 @@
 
     /* The signed-in account is the source of truth for the profile fields; the
        visit profile only overrides it once the person actually saved a name in
-       Settings. Before any save, an account holder sees their own name instead
-       of the "Brand Strategist" placeholder. */
+       Settings. Before any save, an account holder sees their own name; anyone
+       browsing without an account keeps the "Guest" name. */
     function profileFields() {
         const p = state.profile;
         const u = (window.mqAccount && window.mqAccount()) || null;

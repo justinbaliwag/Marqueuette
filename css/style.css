@@ -486,7 +486,7 @@
             z-index: 50;
             height: 68px;
             margin-bottom: -68px;
-            padding: 0 48px;
+            padding: 0 20px 0 48px;
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -511,27 +511,55 @@
             font-weight: 400;
         }
 
+        /* At the top the hero carries its own big Get Started button, so the header
+           pill is folded to zero width. Once the page is scrolled past the hero it
+           grows back in, and because it takes real space in the bar the account
+           chip beside it slides left by itself - a smooth layout animation, not a
+           jump. These rules apply at every screen size. */
         .pv-cta-pill {
-            padding: 9px 18px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            white-space: nowrap;
+            overflow: hidden;
             border-radius: 999px;
             background: #F4F9F6;
             color: #05130E;
             font-size: 13px;
             font-weight: 700;
             box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+            max-width: 0;
+            margin-left: 0;
+            padding: 9px 0;
             opacity: 0;
             transform: translateY(-6px) scale(0.96);
             pointer-events: none;
             transition:
-                opacity 240ms var(--ease-apple-fluid),
-                transform 240ms var(--ease-apple-fluid),
+                max-width 320ms var(--ease-apple-fluid),
+                padding 320ms var(--ease-apple-fluid),
+                margin-left 320ms var(--ease-apple-fluid),
+                opacity 220ms var(--ease-apple-fluid),
+                transform 320ms var(--ease-apple-fluid),
                 background-color 180ms var(--ease-apple-fluid);
         }
 
         .pv-header.past-hero .pv-cta-pill {
+            max-width: 220px;
+            margin-left: 10px;
+            padding: 9px 18px;
             opacity: 1;
             transform: translateY(0) scale(1);
             pointer-events: auto;
+        }
+
+        /* The account chip stays flush against the right edge while the pill is
+           folded away, then rides left with it when the pill grows in. */
+        .landing .mq-user-chip.is-on {
+            margin-left: auto;
+            margin-right: 0;
+            max-width: 58%;
+            overflow: hidden;
+            flex: 0 0 auto;
         }
 
         .pv-cta-pill:hover { background: #FFFFFF; }
@@ -1162,7 +1190,50 @@
         }
 
         .sidebar.collapsed {
-            padding: 14px 10px;
+            padding: 12px 8px;
+        }
+
+        /* Column layout in the rail: the icons line up on one centre line and the
+           three bottom buttons stack, so none of them is cut off by the width. */
+        .sidebar.collapsed .sidebar-top {
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            padding: 2px 0 12px;
+        }
+
+        .sidebar.collapsed .brand-logo {
+            font-size: 22px;
+        }
+
+        .sidebar.collapsed .sidebar-bottom {
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            padding-top: 8px;
+        }
+
+        .sidebar.collapsed .sidebar-bottom-actions {
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            gap: 2px;
+        }
+
+        .sidebar.collapsed .rail-toggle-btn {
+            width: 32px;
+            height: 32px;
+        }
+
+        .sidebar.collapsed .user-mini {
+            justify-content: center;
+            width: 100%;
+            padding: 2px 0;
+        }
+
+        .sidebar.collapsed .recent-section {
+            border-top: 0;
+            padding-top: 0;
         }
 
         /* Physical Direct-Manipulation Grab Handle on Right Edge of Sidebar */
@@ -1338,6 +1409,7 @@
         /* Recent Comparisons History List */
         .recent-section {
             flex: 1;
+            min-height: 0;
             overflow-y: auto;
             padding-top: 8px;
             border-top: 1px solid var(--line);
@@ -1509,8 +1581,11 @@
             box-shadow: var(--shadow-sm);
         }
 
+        /* The sidebar keeps its own toggle button, so the top bar never repeats it
+           on a desktop. Only the phone drawer needs this button (see the phone
+           rules at the end of this file). */
         .sidebar.collapsed ~ .main-viewport .open-sidebar-pill {
-            display: inline-flex;
+            display: none;
         }
 
         .osint-status-badge {
@@ -3219,15 +3294,14 @@
         /* Free, native scrolling on touch / narrow screens: stacked sections are taller than the
            screen, so forced per-section snapping + blur layers is what made scrolling choppy. */
         @media (max-width: 860px), (hover: none) and (pointer: coarse) {
-            .landing { scroll-snap-type: y proximity; scroll-behavior: auto; }
+            /* No snapping on a phone: the sections keep their full-screen height and
+               their gaps, the scroll just moves freely between them. */
+            .landing { scroll-snap-type: none; scroll-behavior: auto; }
 
             .landing > main > .pv-hero,
             .landing > main > .pv-section,
             .landing > main > .mqt-ext-wrapper > .mqt-ext-roles,
             .landing > main > .mqt-ext-wrapper > .mqt-ext-page { scroll-snap-stop: normal; }
-
-            .landing > main > .pv-section,
-            .landing > main > .mqt-ext-wrapper > .mqt-ext-roles { min-height: auto; }
 
             /* blur / backdrop filters are the most expensive thing to repaint while scrolling */
             .landing, .landing *, .landing *::before, .landing *::after {
@@ -3249,3 +3323,219 @@
             /* shorter, cheaper reveals */
             .landing [data-reveal].is-in { transition-duration: 0.45s, 0.45s; }
         }
+/* ==================== PHONE & SMALL SCREENS ==================== */
+/* Everything below is phone/small-tablet only (<= 768px wide). The desktop
+   layout above stays exactly as it was. */
+
+.sidebar-scrim { display: none; }
+
+@media (max-width: 768px) {
+    /* ---- Sidebar becomes a drawer: full content, slides over the page ---- */
+    .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: min(84vw, 310px);
+        padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+        transform: translateX(-102%);
+        transition: transform 0.3s var(--ease-apple-fluid);
+        z-index: 80;
+        overflow-y: auto;
+    }
+
+    .sidebar.is-drawer-open {
+        transform: translateX(0);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    /* A drawer always shows words, never the icon-only rail */
+    .sidebar.collapsed {
+        padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+    }
+
+    .sidebar-grab-handle { display: none; }
+
+    .sidebar-scrim {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 70;
+        background: rgba(3, 10, 7, 0.55);
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.28s var(--ease-apple-fluid), visibility 0.28s;
+    }
+
+    .sidebar-scrim.is-open {
+        opacity: 1;
+        visibility: visible;
+    }
+
+    /* The one button that opens the drawer. Written with the same weight as the
+       "never on a desktop" rule above and later in the file, so it wins on a
+       phone whatever state the sidebar is in. */
+    .sidebar ~ .main-viewport .topbar .open-sidebar-pill {
+        display: inline-flex;
+    }
+
+    /* ---- Top bar: give the room to the prompt, not to the badge ---- */
+    .topbar {
+        padding: 10px 12px;
+        gap: 8px;
+    }
+
+    .topbar-left {
+        gap: 8px;
+        min-width: 0;
+    }
+
+    .open-sidebar-pill {
+        padding: 6px 9px;
+        flex-shrink: 0;
+    }
+
+    .open-sidebar-pill .open-sidebar-label { display: none; }
+
+    .osint-status-badge {
+        font-size: 11px;
+        padding: 4px 9px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* ---- Compare page: the prompt bar is the star, 3 ideas only ---- */
+    .compare-stage {
+        justify-content: center;
+        padding: 14px 14px 28px;
+        overflow: visible;
+    }
+
+    .ambient-glow { width: 460px; height: 300px; }
+
+    .gemini-heading {
+        font-size: clamp(1.95rem, 8.4vw, 2.6rem);
+        margin-bottom: 18px;
+    }
+
+    .welcome-pill {
+        font-size: 11.5px;
+        margin-bottom: 10px;
+    }
+
+    .prompt-pill-bar {
+        padding: 12px 12px 12px 16px;
+        border-radius: 22px;
+        gap: 8px;
+        border-color: var(--c0);
+        box-shadow: 0 0 0 3px var(--c0-soft), var(--shadow-md);
+    }
+
+    /* 16px keeps iOS from zooming the page when the field is tapped */
+    .prompt-pill-bar input {
+        font-size: 16px;
+        padding: 9px 2px;
+    }
+
+    .prompt-plus-btn { display: none; }
+
+    /* The Brands / Products toggle right under the bar already says the mode */
+    .osint-model-chip { display: none; }
+
+    .prompt-submit-btn {
+        width: 40px;
+        height: 40px;
+    }
+
+    .gemini-mode-toggle { margin: 16px 0 18px; }
+
+    /* Only three suggestions, so the bar and headline stay on screen */
+    .gemini-suggestions-list .g-suggest-row:nth-child(n + 4) { display: none; }
+
+    .g-suggest-row {
+        padding: 10px 12px;
+        gap: 10px;
+        font-size: 13px;
+    }
+
+    .g-suggest-sub { display: none; }
+
+    .gemini-suggestions-list { gap: 2px; }
+
+}
+
+/* ---- Landing page: header, hero and clear gaps between the sections ---- */
+@media (max-width: 860px) {
+    .landing > main > .pv-section {
+        border-top: 1px solid rgba(255, 255, 255, 0.10);
+        margin-top: 8px;
+    }
+
+    .landing > main > .mqt-ext-wrapper > .mqt-ext-roles {
+        border-top: 1px solid rgba(255, 255, 255, 0.10);
+    }
+}
+
+@media (max-width: 560px) {
+    .landing .pv-header {
+        padding: 0 18px;
+        height: 62px;
+        margin-bottom: -62px;
+        gap: 10px;
+        flex-wrap: nowrap;
+    }
+
+    .landing .hero-brand {
+        font-size: 25px;
+        flex: 0 0 auto;
+    }
+
+    /* The header pill and the chip slide are set once, for every screen size,
+       further up - nothing phone-specific is needed for them here. */
+
+    .landing .mq-user-chip .mq-user-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .landing > main > .pv-hero {
+        padding: 92px 18px 56px;
+    }
+
+    .landing .hero-headline {
+        font-size: clamp(2.1rem, 9.2vw, 2.9rem);
+        max-width: 100%;
+        margin-bottom: 16px;
+    }
+
+    .landing .hero-subtext {
+        font-size: 14.5px;
+        margin-bottom: 26px;
+    }
+
+    .landing > main > .pv-section {
+        padding: 56px 0 44px;
+        border-top: 1px solid rgba(255, 255, 255, 0.10);
+    }
+
+    .landing .pv-wrap { padding-inline: 18px; }
+
+    .landing > main > .mqt-ext-wrapper > .mqt-ext-roles {
+        padding: 56px 0 40px;
+        border-top: 1px solid rgba(255, 255, 255, 0.10);
+    }
+
+    .landing .pv-footer {
+        padding: 18px 18px calc(20px + env(safe-area-inset-bottom));
+    }
+}
+
+/* Short phone screens: tighten the vertical rhythm instead of clipping */
+@media (max-height: 720px) and (max-width: 768px) {
+    .gemini-heading { font-size: clamp(1.75rem, 7.6vw, 2.3rem); margin-bottom: 14px; }
+    .compare-stage { padding-top: 12px; }
+    .landing .pv-hero { padding-top: 82px; padding-bottom: 40px; }
+}
