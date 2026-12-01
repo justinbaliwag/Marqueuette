@@ -152,6 +152,7 @@
     right: 0;
     z-index: 25;
     width: 280px;
+    max-width: calc(100vw - 24px);
     padding: 18px;
     border-radius: 18px;
     background: var(--bg-deep, #0A2319);
@@ -194,6 +195,18 @@
 .plat-ok:hover { filter: brightness(1.08); }
 .plat-cancel:active, .plat-ok:active { transform: scale(0.97); }
 .plat-cancel:focus-visible, .plat-ok:focus-visible { outline: 2px solid var(--c0); outline-offset: 2px; }
+
+/* On phones the popover drops below the Filter button as a full-width panel,
+   so it can never be pushed off the left or right edge of the screen. */
+@media (max-width: 640px) {
+    .plat-filter-wrap { width: 100%; }
+    .plat-pop {
+        position: static;
+        width: auto;
+        max-width: none;
+        margin-top: 10px;
+    }
+}
 
 .feed-empty {
     text-align: center;
@@ -349,6 +362,8 @@
 }
 .stg-input:focus { border-color: var(--c0); box-shadow: 0 0 0 3px var(--c0-soft); }
 .stg-input[readonly] { opacity: .7; }
+.stg-input:disabled { opacity: .55; cursor: default; }
+.stg-input:disabled:focus { box-shadow: none; border-color: var(--c-line, currentColor); }
 .stg-input--pill { border-radius: 99px; flex: 1 1 220px; width: auto; }
 .stg-select { cursor: pointer; max-width: 320px; }
 
@@ -835,7 +850,7 @@
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-top">
             <a href="#compare" class="brand-logo" onclick="startNewComparison(); return false;" title="Start a new comparison">
-                <span class="brand-initial">M</span><span class="hide-on-collapse">arqueuet</span>
+                <span class="brand-initial">M</span><span class="hide-on-collapse">arqueuette</span>
             </a>
             <button type="button" class="rail-toggle-btn" onclick="toggleSidebar()" title="Collapse / Expand Sidebar" aria-label="Toggle Sidebar">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
@@ -872,7 +887,6 @@
                 <div class="avatar-badge" id="userMiniAvatar">G</div>
                 <div class="user-meta hide-on-collapse">
                     <strong id="userMiniName">Guest</strong>
-                    <span>Pro Tier</span>
                 </div>
             </div>
             <div class="sidebar-bottom-actions">
@@ -1072,7 +1086,7 @@
                     <div class="res-actions">
                         <button type="button" class="btn-res" id="btnBookmark" aria-pressed="false" onclick="bookmarkCurrentComparison()">Bookmark</button>
                         <button type="button" class="btn-res" onclick="downloadNormalizedCSV()">Export CSV</button>
-                        <button type="button" class="btn-res primary" onclick="window.print()">Export Pitch PDF / PNG</button>
+                        <button type="button" class="btn-res primary" onclick="exportPitchReport()">Export Pitch PDF / PNG</button>
                     </div>
                 </div>
 
