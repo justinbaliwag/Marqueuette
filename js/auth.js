@@ -11,7 +11,6 @@
 (() => {
     'use strict';
 
-    const API = '/api/auth';
     const GUEST_KEY = 'marqueuette_guest';
     const PENDING_KEY = 'marqueuette_pending_view';
     // Old names, kept only so someone already signed in stays signed in.
@@ -242,7 +241,7 @@
         emailHint.className = 'mq-hint';
         emailTimer = setTimeout(async () => {
             try {
-                const r = await post('/check-email', { email: value });
+                const r = await accounts().checkEmail(value);
                 if (!emailInput.value.trim()) return;
                 if (r.ok) {
                     emailHint.textContent = 'Looks good.';
@@ -303,17 +302,25 @@
     });
 
     /* ------------------------------ requests ------------------------------ */
-    async function post(path, body) {
-        const res = await fetch(API + path, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify(body || {})
-        });
-        let data = {};
-        try { data = await res.json(); } catch (_) {}
-        if (!res.ok) throw Object.assign(new Error(data.reason || 'Request failed'), { data, status: res.status });
-        return data;
+    /* Every account request goes through the account door wired in
+       js/composition/app.js, so this page never learns the server's paths. */
+    function accounts() {
+        if (window.WST && window.WST.account) return window.WST.account;
+        const adapters = window.WSTAdapters || {};
+        if (!window.__mqAccount) window.__mqAccount = adapters.createAccountGateway();
+        return window.__mqAccount;
+    }
+
+    async function signIn(email, password) {
+        return accounts().signIn(email, password);
+    }
+
+    async function signUp(email, password, name) {
+        return accounts().signUp(email, password, name);
+    }
+
+    async function signOutRequest() {
+        return accounts().signOut();
     }
 
     form.addEventListener('submit', async e => {
@@ -333,9 +340,9 @@
         setBusy(true);
         say('');
         try {
-            const r = await post(state.mode === 'signup' ? '/signup' : '/signin', {
-                email, password, name: nameInput.value.trim()
-            });
+            const r = state.mode === 'signup'
+                ? await signUp(email, password, nameInput.value.trim())
+                : await signIn(email, password);
             state.user = r.user;
             state.guest = false;
             try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
@@ -351,7 +358,7 @@
                 subEl.textContent = 'It is saved on this computer. Sign in with the same email and password.';
                 say(`Account created for ${who}. Sign in to open your workspace.`, 'ok');
                 successLead.textContent = `Sign in as ${who} to open your workspace. Your email is filled in for you.`;
-                try { await fetch(API + '/signout', { method: 'POST', credentials: 'include' }); } catch (_) {}
+                try { await signOutRequest(); } catch (_) {}
                 state.user = null;
                 paintChip();
                 if (window.paintAccount) window.paintAccount();
@@ -380,7 +387,7 @@
             if (!sessionStorage.getItem(PENDING_KEY)) sessionStorage.setItem(PENDING_KEY, 'compare');
         } catch (_) {}
         // Server-side flow: the browser leaves for Google and comes back signed in.
-        window.location.assign(API + '/google/start');
+        window.location.assign(accounts().googleStartUrl());
     });
 
     guestBtn.addEventListener('click', () => {
@@ -493,10 +500,9 @@
     let googleAvailable = false;
     async function checkGoogle() {
         try {
-            const r = await fetch(API + '/google-status', { credentials: 'include' });
-            const data = await r.json();
-            googleAvailable = !!data.available;
-            googleBtn.dataset.reason = data.reason || '';
+            const st = await accounts().googleStatus();
+            googleAvailable = !!st.available;
+            googleBtn.dataset.reason = st.reason || '';
         } catch (_) {
             googleAvailable = false;
         }
@@ -513,9 +519,8 @@
     /* ------------------------------ session ------------------------------- */
     async function restore() {
         try {
-            const r = await fetch(API + '/me', { credentials: 'include' });
-            const data = await r.json();
-            if (data && data.user) { state.user = data.user; state.guest = false; }
+            const user = await accounts().session();
+            if (user) { state.user = user; state.guest = false; }
         } catch (_) {
             // server not running: still allow guest browsing
         }
@@ -528,7 +533,7 @@
     }
 
     async function signOut() {
-        try { await fetch(API + '/signout', { method: 'POST', credentials: 'include' }); } catch (_) {}
+        try { await signOutRequest(); } catch (_) {}
         state.user = null;
         state.guest = false;
         pendingEmail = '';
@@ -636,9 +641,11 @@
                 try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
                 paintChip();
                 if (window.paintAccount) window.paintAccount();
-                openSheet('signin');
-                say(`Signed in as ${state.user.name || state.user.email}.`, 'ok');
-                setTimeout(() => { closeSheet(); enterApp(); }, 700);
+                /* Straight into the workspace. Opening the sheet here again
+                   looked like the sign-in had failed and was asking once more,
+                   so the way back from Google skips it entirely. */
+                closeSheet();
+                enterApp();
                 return;
             }
             openSheet('signin');

@@ -3,9 +3,13 @@
    Turns profiles into: ranked shares, one sentence, three highlights.
    Numbers only — the page decides how to draw them.
    ===================================================================== */
-window.WSTDomain = window.WSTDomain || {};
-
-(function (D) {
+/* Dual module: window.WSTDomain for the page, require() for a Node test. */
+(function (root, factory) {
+    'use strict';
+    const registry = (root.WSTDomain = root.WSTDomain || {});
+    factory(registry);
+    if (typeof module === 'object' && module.exports) module.exports = registry;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (D) {
     'use strict';
 
     /* Shares of the talk, biggest first. */
@@ -155,4 +159,4 @@ window.WSTDomain = window.WSTDomain || {};
     D.oneLineSummary = oneLineSummary;
     D.whereLeads = whereLeads;
     D.summarise = summarise;
-})(window.WSTDomain);
+});

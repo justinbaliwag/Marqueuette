@@ -5,9 +5,13 @@
      2. write the plain answer from the very same numbers the chart uses
    Nothing here fetches anything. The rows arrive as a list.
    ===================================================================== */
-window.WSTDomain = window.WSTDomain || {};
-
-(function (D) {
+/* Dual module: window.WSTDomain for the page, require() for a Node test. */
+(function (root, factory) {
+    'use strict';
+    const registry = (root.WSTDomain = root.WSTDomain || {});
+    factory(registry);
+    if (typeof module === 'object' && module.exports) module.exports = registry;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (D) {
     'use strict';
 
     const METRICS = {
@@ -100,4 +104,4 @@ window.WSTDomain = window.WSTDomain || {};
     D.METRICS = METRICS;
     D.chooseChart = chooseChart;
     D.buildAnswer = buildAnswer;
-})(window.WSTDomain);
+});

@@ -1,5 +1,7 @@
-# Marqueuette — Team Collaboration Guide
+# Marqueuette
 
+> **Live site:** [https://marqueuette.onrender.com/](https://marqueuette.onrender.com/)
+>
 > **Run it locally:** open a terminal in the project folder and run `npm install`, then `npm start`,
 > then open **http://localhost:3000** in your browser. Do not double-click `index.html` — login and
 > search need the little server, because a page opened straight from disk cannot keep a login cookie.
@@ -9,11 +11,17 @@
 >
 > **No database needed either:** with no `.env` file, accounts and history live in plain
 > JSON files, so a fresh clone runs with `npm install` + `npm start` and nothing else. A Postgres
-> line (`DATABASE_URL`) is only needed once the site is **deployed** — see section 6.
+> line (`DATABASE_URL`) is only needed once the site is **deployed**.
+>
+> **Google sign-in appears only when it is set up:** the "Continue with Google" button is shown
+> only if `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are in `.env`. Without them the button and
+> its "or" divider stay hidden, and email/password sign-in still works.
 
-This repository contains the source code for the **Marqueuette** project. If you are new to Git and GitHub, this guide explains the core concepts and provides the exact terminal commands needed to collaborate effectively without overwriting each other's work.
+## 1. What Marqueuette Is
 
-##  Project Directory Structure
+This repository contains the source code for the **Marqueuette** project — a brand-comparison app that takes two names, shops their saved posts, and returns a plain-English verdict on who leads where. This page explains what it is for and how to clone it.
+
+###  Project Directory Structure
 ```text
 Marqueuette/
 server/                  (the back end, same shape as the browser side)
@@ -31,56 +39,57 @@ server/                  (the back end, same shape as the browser side)
 └── data/posts.json      (posts already saved in the store)
 css/
 ├── style.css            (Apple-grade translucent glassmorphism & styles)
-└── auth.css             (sign-in sheet styles)
+├── auth.css             (sign-in sheet styles)
+└── mqt-ext.css          (small extra styles for the landing map and badges)
 js/
 ├── data/demo-data.js    (ALL sample data: entities, matchups, feed posts)
+├── data/country-users.js    (sample user counts for the landing map)
 ├── domain/                  (pure rules, no page and no network)
 │   ├── matchup.js           (splits typed text into brand names, drops filler)
 │   ├── verdict.js           (scores, headline, "who leads where")
-│   └── explainer.js         (picks the chart type by rule, writes the short line)
+│   ├── explainer.js         (picks the chart type by rule, writes the short line)
+│   └── country-stats.js     (map numbers and label text, same answer every run)
 ├── application/             (what the page can ask for)
 │   ├── compare.js           (build a comparison from the names typed)
 │   └── explain.js           (ask for the plain-English answer)
-├── ports/ports.js           (the labelled doors: content source, account, explain)
+├── ports/ports.js           (the labelled doors: content, posts, explain, account)
 ├── adapters/                (the plugs behind those doors)
 │   ├── sample-source.js     (built-in sample posts, works with no keys)
 │   ├── post-gateway.js      (cleaned posts from the server)
-│   └── explain-gateway.js   (server explanation)
+│   ├── explain-gateway.js   (server explanation)
+│   └── account-gateway.js   (sign in, sign up, guest and Google)
 ├── composition/app.js       (the one place that decides which plug is in use)
+├── vendor/simplemaps/       (third-party world-map engine, unchanged)
 ├── script.js                (page layer: draws and listens only)
 ├── landing.js               (Header, scroll reveals, typewriter)
-└── auth.js                  (Sign-in sheet on the landing page)
-docs/                      (Architecture + Google setup guides)
+├── script-landing-map.js    (draws the landing map, asks the rules for the label)
+├── auth.js                  (Sign-in sheet on the landing page)
+└── mqt-ext.js               (small page extras)
+tests/
+└── domain.test.js       (rules tested alone, no browser: npm test)
 index.html                 (Structure & semantic markup only)
 package.json               (scripts and dependencies)
 package-lock.json          (exact package versions, keep it in Git)
-.env.example               (copy to .env only for a database or Google sign-in)
+render.yaml                (Render blueprint: build and start commands)
 .gitignore                 (keeps node_modules, .env and accounts out of Git)
-README.md                  (Team documentation & deployment guides)
+README.md                  (What the project is and how to clone it)
 ```
 
 * **`index.html`**: Handles the layout, sections, navigation bars, and modals.
+* **`npm test`**: Checks the rules on their own — no browser, no server, no database.
 * **`css/style.css`**: Handles color palettes, typography, responsive grids, and translucent blur materials.
 * **`script.js`**: Page layer only — draws the charts, reads input, listens for clicks. The rules and data sit behind it.
 * **`domain/`**: The pure rules. Give it posts, it returns numbers — no page, no network, so it can be swapped or tested alone.
-* **`ports/` + `adapters/`**: Small labelled doors and the plugs behind them, so the page never talks to the server directly.
+* **`ports/` + `adapters/`**: Small labelled doors and the plugs behind them, so the page never talks to the server directly. Signing in goes through `adapters/account-gateway.js`.
 * **`demo-data.js`**: Holds every sample number the app shows. Change this file only, and the whole demo shows a different dataset.
 * **`store/index.js`**: The one file that chooses the storage. No `DATABASE_URL` means the JSON files, so the professor's clone still runs with no setup.
 * **`store/postgres-store.js`** + **`store/account-store.js`**: Postgres tables for saved posts, accounts, sessions and history. History is filed under the account's internal id, never the email.
 
 ---
 
-## 1. What is "Cloning"?
-
-Before you can work on this project, you need a local copy of the project files on your own computer.
-
-**Cloning** downloads the entire project repository—including all files, markup, scripts, and complete version history—from GitHub directly onto your hard drive.
-
-> **Analogy:** Think of the remote repository as a shared master document hosted in cloud storage. "Cloning" downloads an exact, linked duplicate onto your computer so you can open and edit files locally in your code editor.
-
----
-
 ## 2. How to Clone the Repository
+
+**Cloning** downloads the entire project—all files and their full version history—from GitHub onto your own computer, so you can open and edit it in your code editor.
 
 Follow these instructions in your terminal or command prompt to download your local working directory.
 
@@ -113,116 +122,49 @@ cd Marqueuette
 
 ---
 
-## 3. What is a "Branch"?
+## 3. Turning the Site On
 
-When multiple teammates modify the same files simultaneously, editing a single shared copy directly leads to code conflicts and accidental overwrites.
+The live site is already running at **[https://marqueuette.onrender.com/](https://marqueuette.onrender.com/)** —
+open that address and use it. No setup, no install, nothing to type.
 
-A **Branch** is an isolated, independent workspace within Git.
+To run a copy on your own computer instead: `npm install`, then `npm start`, then open
+**http://localhost:3000**.
 
-> **Analogy:** The `main` branch represents the official, working version of your application. When you branch off, you take a snapshot of that code into a separate draft room. You can build features, adjust styling, and test changes safely without disrupting teammates. Once finished and verified, your branch merges back into `main`.
-
----
-
-## 4. How to Create and Work on Your Own Branch
-
-Never push experimental work directly to `main`. Follow this workflow for each new feature, bug fix, or section update:
-
-### Step 1: Update Your Local Main Branch
-Before starting new work, pull the latest changes submitted by your teammates:
-```bash
-git checkout main
-git pull origin main
-```
-
-### Step 2: Create and Switch to a New Branch
-Use the `checkout -b` flag followed by a clear, lowercase branch name (e.g., `feature/sidebar-update` or `jules/radar-chart`):
-```bash
-git checkout -b feature/your-feature-name
-```
-*Verification:* Run `git branch`. An asterisk (`*`) will appear beside your new branch name, confirming it is active.
-
-### Step 3: Edit Your Code
-Open the project in VS Code or your preferred text editor, make your adjustments, and save your files.
-
-### Step 4: Stage and Commit Your Changes
-Tell Git which modified files to include, then record a clear snapshot message:
-```bash
-git add .
-git commit -m "feat: brief summary of changes made"
-```
-
-### Step 5: Push the Branch to GitHub
-Send your branch to the remote GitHub repository:
-```bash
-git push -u origin feature/your-feature-name
-```
+Render's free instance sleeps after about 15 minutes without visitors, so the live address can
+take up to a minute to wake the first time you open it. That is normal.
 
 ---
 
-## 5. Merging Changes (Pull Requests)
+## 4. Where the Data Goes
 
-Once your branch is pushed:
+There is no fixed database. `store/index.js` is the only file that chooses, so nothing else in the
+project knows which one is live.
 
-1. Open the repository on GitHub: `https://github.com/justinbaliwag/Marqueuette`
-2. Look for the banner highlighting your recently pushed branch and click **Compare & pull request**.
-3. Add a concise title and description summarizing what was added or changed.
-4. Click **Create pull request**.
-5. Alert your teammates to review your updates. Once approved, merge the Pull Request into `main`.
+| Setup | What is used | Where it lives |
+|---|---|---|
+| No `.env` (fresh clone) | JSON files | `server/data/posts.json` for posts, `server/.data/` for accounts, sessions and history |
+| `.env` with `DATABASE_URL` | Postgres | Tables for posts, accounts, sessions and per-account history |
 
----
-
-## 6. Database (optional: Postgres / Neon)
-
-The app stores cleaned posts, accounts, sessions and per-account comparison history.
-It runs with **no database at all**: the JSON files under `server/data/` and `server/.data/`
-keep everything, and that is what a fresh clone uses.
-
-A hosted database is only needed when the site is **deployed**, because free hosts
-(Render, Vercel) wipe their disk on every restart — accounts and history would vanish.
-
-**Turn it on:**
-
-1. Create a free database at [Neon](https://neon.com) (or any Postgres host) and copy its
-   connection string.
-2. Add one line to `.env`:
-
-```
-DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
-```
-
-3. Restart with `Ctrl + C` then `npm start`.
-
-**How to tell which one is in use:** open
-`http://localhost:3000/api/store/stats` — the reply ends with `"store":"postgres"` or
-`"store":"json"`. Tables are created by the app on first use; nothing to import.
-
-If the database is unreachable the server keeps running and answers
-`503 Database unavailable` instead of crashing.
+History is filed under each account's internal id, never the email address.
 
 ---
 
-## 7. Deploying to Render (free)
+## 5. Google Sign-In (optional)
 
-The clone-and-run steps above work on any computer. For a live site:
+The sign-in sheet always offers email/password and a guest account. Google is extra, and it is
+hidden until the server says it is ready:
 
-1. Create a **Web Service** on [Render](https://render.com), connect this GitHub repo,
-   branch `main`.
-2. Name the service `marqueuette` (that name becomes the address:
-   `https://marqueuette.onrender.com`).
-3. Build command: `npm install` — Start command: `npm start`.
-4. Add these **Environment Variables** in Render (never put them in the repo):
+* Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to `.env`, then start the server again.
+* With both set, the **Continue with Google** button and its "or" divider show up.
+* With either one missing, they stay hidden and the rest of sign-in works as normal.
 
-| Key | Value |
-| --- | --- |
-| `DATABASE_URL` | your Neon connection string |
-| `GOOGLE_CLIENT_ID` | from Google Cloud Console (optional) |
-| `GOOGLE_CLIENT_SECRET` | from Google Cloud Console (optional) |
-| `GOOGLE_REDIRECT_URI` | `https://marqueuette.onrender.com/api/auth/google/callback` |
+Here is the sign-in sheet on the live site, with the Google button showing.
 
-5. Add that same callback address to your OAuth client in Google Cloud Console, or Google
-   will refuse the sign-in.
-6. Render's free instance sleeps after ~15 minutes idle; the first visit after that takes
-   about a minute to wake.
+**Sign in**
 
-**Never commit `.env`** — it holds your database password and Google secret, and Git already
-ignores it.
+![Sign in sheet on the live site, with the Continue with Google button](docs/signin.png)
+
+**Sign up**
+
+![Sign up sheet on the live site, with the Continue with Google button](docs/signup.png)
+

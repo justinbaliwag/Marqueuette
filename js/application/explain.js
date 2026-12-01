@@ -6,12 +6,19 @@
    Either way the chart choice and the wording come from domain/explainer.js
    through the server, so the page never invents a number of its own.
    ===================================================================== */
-window.WSTApp = window.WSTApp || {};
 
-(function (App) {
+(function (root, factory) {
+    'use strict';
+    if (typeof module === 'object' && module.exports) { module.exports = factory(root); return; }
+    root.WSTApp = root.WSTApp || {};
+    root.WSTApp.createExplain = factory(root).createExplain;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
 
-    function createExplain(explainGateway, postGateway) {
+    /* D = the domain rules, injected instead of read off the page. */
+    function createExplain(explainGateway, postGateway, D) {
+        const rules = D || (root.WSTDomain || {});
+
         function payloadFor(profiles, query) {
             return {
                 query: String(query || ''),
@@ -26,7 +33,6 @@ window.WSTApp = window.WSTApp || {};
         }
 
         async function run(profiles, query) {
-            const D = window.WSTDomain;
             if (!profiles || profiles.length < 2) {
                 return { ok: false, reason: 'Need at least two entities to explain a comparison.' };
             }
@@ -56,7 +62,7 @@ window.WSTApp = window.WSTApp || {};
                 retrieved = [];
             }
 
-            const local = D.buildAnswer(profiles, retrieved.length);
+            const local = rules.buildAnswer(profiles, retrieved.length);
             return {
                 ok: true,
                 source: 'offline',
@@ -68,8 +74,8 @@ window.WSTApp = window.WSTApp || {};
             };
         }
 
-        return { run, chooseChart: window.WSTDomain.chooseChart };
+        return { run, chooseChart: rules.chooseChart };
     }
 
-    App.createExplain = createExplain;
-})(window.WSTApp);
+    return { createExplain };
+});
