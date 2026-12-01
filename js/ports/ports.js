@@ -3,22 +3,38 @@
    A port is just a written promise about what a plug must answer.
    Nothing here runs; it only names the methods and keeps them in one place.
    ===================================================================== */
-window.WSTPorts = window.WSTPorts || {};
 
-(function (P) {
+(function (root, factory) {
+    'use strict';
+    if (typeof module === 'object' && module.exports) { module.exports = factory(); return; }
+    root.WSTPorts = root.WSTPorts || {};
+    const api = factory();
+    root.WSTPorts.assertPort = api.assertPort;
+    root.WSTPorts.PORTS = api.PORTS;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
 
-    /* ContentSource: getProfiles(), getMatchupSuggestions(category), getPulsePosts()
-       AccountGateway: session(), signIn(), signOut()
-       ExplainerGateway: explain(payload)
-       SourceInfo: info()  -> { sample: true|false } */
+    /* The written promises, named in one place so every plug is checked
+       against the same list. */
+    const PORTS = {
+        ContentSource: ['getProfiles', 'getMatchupSuggestions', 'getPulsePosts'],
+        ExplainGateway: ['explain'],
+        PostGateway: ['findPosts'],
+        AccountGateway: [
+            'session', 'signIn', 'signUp', 'signOut', 'googleStartUrl', 'googleStatus',
+            'history', 'rememberHistory', 'clearHistory', 'changePassword'
+        ],
+        SourceInfo: ['info']
+    };
+
     function assertPort(name, obj, methods) {
-        const missing = methods.filter(m => typeof obj[m] !== 'function');
+        const wanted = methods || PORTS[name] || [];
+        const missing = wanted.filter(m => typeof obj[m] !== 'function');
         if (missing.length) {
             throw new Error(`${name} is missing: ${missing.join(', ')}`);
         }
         return obj;
     }
 
-    P.assertPort = assertPort;
-})(window.WSTPorts);
+    return { assertPort, PORTS };
+});

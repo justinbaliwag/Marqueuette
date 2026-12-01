@@ -9,6 +9,7 @@
         const host = document.getElementById('mqtWorldMap');
         if (!host) return;
         const stats = window.WST && window.WST.domain && window.WST.domain.countryStats;
+        const worldRegions = (window.WST_DATA && window.WST_DATA.worldRegions) || { isSample: true, counts: {} };
         const map = window.simplemaps_worldmap;
         if (!stats || !map) return;
 
@@ -48,9 +49,9 @@
 
         function show(id, event) {
             if (!tip) return;
-            tip.textContent = stats.labelFor(nameOf(id), id);
+            tip.textContent = stats.labelFor(worldRegions, nameOf(id), id);
             tip.hidden = false;
-            tip.classList.toggle('is-sample', stats.isSample());
+            tip.classList.toggle('is-sample', stats.isSample(worldRegions));
             placeLabel(event);
             host.classList.add('is-hovering');
         }
@@ -177,7 +178,7 @@
         });
 
         const note = document.getElementById('mapSampleNote');
-        if (note) note.hidden = !stats.isSample();
+        if (note) note.hidden = !stats.isSample(worldRegions);
 
         if (map.load && !map.loaded) map.load();
 

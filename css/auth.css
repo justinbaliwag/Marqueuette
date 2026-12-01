@@ -30,6 +30,7 @@
     width: min(432px, 100%);
     max-height: calc(100vh - 48px);
     overflow-y: auto;
+    overflow-x: hidden;
     padding: 30px 30px 26px;
     border-radius: 22px;
     background: var(--bg-elevated, rgba(10, 34, 24, 0.86));
@@ -555,6 +556,60 @@
     .mq-auth-or,
     .mq-auth-google,
     .mq-auth-divider { display: none; }
+    .mq-auth-title { margin-top: 0; }
+}
+
+/* Short screens: shrink the whole sheet until it fits on one screen, and keep
+   the scrollbars out of sight for the rare case that it still cannot. */
+@media (max-height: 780px) {
+    .mq-auth-sheet {
+        padding: 16px 20px 14px;
+        overflow-x: hidden;
+        scrollbar-width: thin;
+        scrollbar-color: var(--line-bright, rgba(164, 228, 196, .30)) transparent;
+    }
+    .mq-auth-sheet::-webkit-scrollbar { width: 6px; height: 0; }
+    .mq-auth-sheet::-webkit-scrollbar-thumb {
+        background: var(--line-bright, rgba(164, 228, 196, .30));
+        border-radius: 3px;
+    }
+    .mq-auth-scrim { padding: 10px; overflow: hidden; }
+    .mq-auth-mark { font-size: 11px; }
+    .mq-auth-title { margin: 8px 0 3px; font-size: 20px; }
+    .mq-auth-sub { margin-bottom: 10px; font-size: 12px; line-height: 1.4; }
+    .mq-auth-tabs { margin-bottom: 10px; }
+    .mq-auth-tabs button { padding: 7px 10px; }
+    .mq-field { margin-bottom: 8px; }
+    .mq-field label { margin-bottom: 3px; min-height: 14px; }
+    .mq-field input { padding: 8px 12px; font-size: 16px; }
+    .mq-input-wrap input { padding-right: 38px; }
+    .mq-hint { min-height: 12px; margin-top: 2px; }
+    .mq-hint:not(:empty) { padding-top: 2px; }
+    .mq-auth-primary { padding: 10px 14px; margin-top: 0; }
+    .mq-auth-or { margin: 8px 0; }
+    .mq-auth-divider { margin: 10px 0 8px; }
+    .mq-auth-google,
+    .mq-auth-guest { padding: 8px 14px; }
+    .mq-auth-foot { margin-top: 8px; line-height: 1.35; }
+}
+
+/* Very short screen (a small phone with the keyboard up): the decoration steps
+   aside so the fields and the buttons always fit. */
+@media (max-height: 700px) {
+    .mq-auth-mark,
+    .mq-auth-sub,
+    .mq-auth-divider,
+    .mq-auth-or { display: none; }
+    .mq-auth-title { margin-top: 0; font-size: 18px; }
+    .mq-auth-sheet { padding: 14px 18px 12px; }
+    .mq-auth-foot { margin-top: 8px; }
+}
+
+@media (max-height: 620px) {
+    .mq-auth-mark,
+    .mq-auth-sub,
+    .mq-auth-divider,
+    .mq-auth-foot { display: none; }
     .mq-auth-title { margin-top: 0; }
 }
 

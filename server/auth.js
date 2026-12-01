@@ -401,7 +401,7 @@ router.post('/history/clear', async (req, res) => {
    Server-side OAuth 2.0 (authorization code flow). The client secret never
    reaches the browser. Without GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET the
    button says so plainly instead of faking a login.
-   Setup guide: docs/GOOGLE-SIGN-IN.md
+   Setup: put GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env (see README, Google Sign-In section).
    ------------------------------------------------------------------------ */
 const settings = require('./config/settings');
 
@@ -466,7 +466,7 @@ router.get('/google-status', (req, res) => {
         return res.json({
             ok: true,
             available: false,
-            reason: `Google sign-in needs ${missing.join(' and ')} in the .env file. See docs/GOOGLE-SIGN-IN.md.`
+            reason: `Google sign-in needs ${missing.join(' and ')} in the .env file. See the README, section 7.`
         });
     }
     res.json({ ok: true, available: true, reason: '' });

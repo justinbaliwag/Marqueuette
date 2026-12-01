@@ -1,6 +1,15 @@
 (() => {
     'use strict';
 
+    /* The account door wired in js/composition/app.js. Every account request
+       in this file goes through it, so the page never learns server paths. */
+    function accountDoor() {
+        if (window.WST && window.WST.account) return window.WST.account;
+        const adapters = window.WSTAdapters || {};
+        if (!window.__mqAccount) window.__mqAccount = adapters.createAccountGateway();
+        return window.__mqAccount;
+    }
+
     /* ==================== 1. APPLE FLUID INTERFACE PHYSICS ENGINE (SPRING + RUBBERBAND + PROJECTION) ==================== */
     const REDUCED_MOTION = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -188,12 +197,7 @@
        so signing out and back in brings it. A guest keeps only the visit list. */
     function rememberComparison(query, cat) {
         if (!window.mqAccount || !window.mqAccount()) return;
-        fetch('/api/auth/history', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ query, cat: cat === 'product' ? 'product' : 'brand' })
-        }).catch(() => {});
+        accountDoor().rememberHistory(query, cat === 'product' ? 'product' : 'brand');
     }
 
     /* Read the saved list for the signed-in account and show it in the sidebar.
@@ -202,8 +206,7 @@
        on the same computer never see each other's comparisons. */
     window.mqLoadHistory = function() {
         if (!window.mqAccount || !window.mqAccount()) return Promise.resolve(false);
-        return fetch('/api/auth/history', { credentials: 'include' })
-            .then(r => r.json())
+        return accountDoor().history()
             .then(data => {
                 if (!data || !data.signedIn) return false;
                 const saved = (data.history || [])
@@ -219,7 +222,7 @@
     /* Signing out, or clearing the list on purpose, also clears it on the server. */
     window.mqClearServerHistory = function() {
         if (!window.mqAccount || !window.mqAccount()) return;
-        fetch('/api/auth/history/clear', { method: 'POST', credentials: 'include' }).catch(() => {});
+        accountDoor().clearHistory();
     };
 
     /* Back to the visit list when the signed-in account leaves: the saved rows
@@ -530,17 +533,15 @@
             return;
         }
 
-        fetch('/api/explain', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        })
-            .then(r => r.json())
-            .then(data => {
-                if (!data || !data.ok) return;
-                showExplanation(document.getElementById('verdictWhy'), data.summary || data.answer, data.chart, data.note, data.evidence);
-            })
-            .catch(() => {});
+        const gateway = (window.WSTAdapters || {}).createExplainGateway;
+        if (gateway) {
+            gateway().explain(payload)
+                .then(data => {
+                    if (!data || !data.ok) return;
+                    showExplanation(document.getElementById('verdictWhy'), data.summary || data.answer, data.chart, data.note, data.evidence);
+                })
+                .catch(() => {});
+        }
     }
 
     /* The explainer only decorates the one card now: a chart badge, and the
@@ -1676,19 +1677,13 @@
         t.disabled = true;
         pwError('');
         try {
-            const res = await fetch('/api/auth/password', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                credentials: 'include',
-                body: JSON.stringify({ currentPassword, newPassword })
-            });
-            let data = {};
-            try { data = await res.json(); } catch (_) {}
-            if (!res.ok) { pwError(data.reason || 'Could not change the password.'); return; }
+            await accountDoor().changePassword(currentPassword, newPassword);
             state.pwOpen = false;
             renderSettings();
             toast('Password changed');
-        } catch (_) {
+        } catch (err) {
+            const reason = (err && (err.message || (err.data && err.data.reason))) || '';
+            if (reason && reason !== 'Request failed') { pwError(reason); return; }
             pwError('Cannot reach the server. Start it with npm start and try again.');
         } finally {
             t.disabled = false;
@@ -2082,18 +2077,18 @@
     }
 
     /* Tell the reader, honestly, whether these numbers are sample data. */
-    fetch('/api/source')
-        .then(r => r.json())
-        .then(info => {
+    const srcInfo = window.WST && window.WST.sourceInfo;
+    if (srcInfo) {
+        srcInfo.info().then(info => {
             document.querySelectorAll('.demo-badge').forEach(badge => {
-                if (info.sample) {
+                if (info && info.sample) {
                     badge.textContent = 'Sample data';
                     badge.title = 'Numbers on this screen are sample data for the demo, not measured';
                 } else {
                     badge.textContent = 'Live data';
-                    badge.title = 'Numbers on this screen are sample data for the demo, not measured';
+                    badge.title = 'Numbers on this screen come from a live source';
                 }
             });
-        })
-        .catch(() => {});
+        }).catch(() => {});
+    }
 })();
