@@ -544,16 +544,10 @@
         }
     }
 
-    /* The explainer only decorates the one card now: a chart badge, and the
-       posts it found kept for the full report. The sentence stays the
-       verdict's own, so the card never says the same thing twice. */
+    /* The explainer only keeps the posts it found now, for the full report.
+       The sentence stays the verdict's own, so the card never says the same
+       thing twice and no chart-type badge is shown. */
     function showExplanation(box, answer, chart, note, evidence) {
-        const badge = document.getElementById('explainChart');
-        if (badge) {
-            badge.textContent = chart ? `Chart: ${chart}` : '';
-            badge.title = note || '';
-            badge.hidden = !chart;
-        }
         state.explainEvidence = evidence || [];
     }
 
@@ -800,8 +794,32 @@
             cEl.setAttribute('fill', e.color.hex);
 
             tEl.setAttribute('x', px.toFixed(2));
-            tEl.setAttribute('y', (py + 4).toFixed(2));
             tEl.textContent = e.name;
+
+            /* Shrink the label until it fits inside the bubble, so a long name
+               never spills over the circle edge. */
+            const bubbleR = Math.max(0, ns.r.value);
+            const maxLabelW = bubbleR * 1.5;
+            let labelSize = 12;
+            tEl.setAttribute('font-size', labelSize.toFixed(1));
+            let labelW = 0;
+            try { labelW = tEl.getComputedTextLength(); } catch (_) { labelW = 0; }
+            if (labelW > maxLabelW && labelW > 0) {
+                labelSize = Math.max(6.5, labelSize * (maxLabelW / labelW));
+                tEl.setAttribute('font-size', labelSize.toFixed(1));
+                try { labelW = tEl.getComputedTextLength(); } catch (_) { labelW = 0; }
+            }
+            if (labelW > maxLabelW * 1.05 && e.name.length > 4) {
+                let short = e.name;
+                while (short.length > 4) {
+                    short = short.slice(0, -1);
+                    tEl.textContent = short + '…';
+                    try { labelW = tEl.getComputedTextLength(); } catch (_) { labelW = maxLabelW; }
+                    if (labelW <= maxLabelW * 1.05) break;
+                }
+            }
+            tEl.setAttribute('font-size', labelSize.toFixed(1));
+            tEl.setAttribute('y', (py + bubbleR * 0.0 + labelSize * 0.34).toFixed(2));
 
             const dist = Math.hypot(ns.pullX.value, ns.pullY.value);
             if (dist > 1.5) {
@@ -1419,8 +1437,7 @@
     /* Show / hide chart sections so the verdict card comes first */
     window.toggleResultsSection = function(which, btn) {
         const map = {
-            details: { id: 'resultsSectionDetails', label: 'Show the details', hideLabel: 'Hide the details', note: '2 charts', redraw: () => { drawSovVisual(); drawSentimentScatter(); } },
-            more: { id: 'resultsSectionMore', label: 'More detail', hideLabel: 'Hide more detail', note: 'six things measured, 5 reasons people buy', redraw: () => { drawRadarAndDrivers(); } }
+            more: { id: 'resultsSectionMore', label: 'More detail', hideLabel: 'Hide more detail', note: 'three charts, six things measured, 5 reasons people buy', redraw: () => { drawSovVisual(); drawSentimentScatter(); drawRadarAndDrivers(); } }
         };
         const cfg = map[which];
         if (!cfg) return;
@@ -1504,8 +1521,7 @@
 
         // Charts only draw correctly while visible, so only touch open sections
         const drawn = () => {
-            if (sectionOpen('resultsSectionDetails')) { drawSovVisual(); drawSentimentScatter(); }
-            if (sectionOpen('resultsSectionMore')) { drawRadarAndDrivers(); }
+            if (sectionOpen('resultsSectionMore')) { drawSovVisual(); drawSentimentScatter(); drawRadarAndDrivers(); }
         };
 
         const restore = () => {
