@@ -148,11 +148,14 @@
     function paintChip() {
         const miniAvatar = document.getElementById('userMiniAvatar');
         const miniName = document.getElementById('userMiniName');
+        const label = state.user ? (state.user.name || state.user.email) : 'Guest';
         if (miniAvatar && miniName) {
-            const label = state.user ? (state.user.name || state.user.email) : 'Guest';
             miniAvatar.textContent = state.user ? label.charAt(0).toUpperCase() : 'G';
             miniName.textContent = label;
         }
+        /* The bottom-left chip follows whatever Settings saved: a picture when
+           there is one, otherwise the first letter of the name. */
+        if (window.paintAccount) window.paintAccount();
         if (!chip) return;
         if (state.user) {
             chip.classList.add('is-on');
@@ -363,6 +366,9 @@
                 paintChip();
                 if (window.paintAccount) window.paintAccount();
             } else {
+                /* The saved name and picture come back with the sign-in answer,
+                   so the sidebar shows them straight away. */
+                if (window.mqSetProfile) window.mqSetProfile(r.user);
                 say('Signed in. Opening your workspace…', 'ok');
                 if (window.paintAccount) window.paintAccount();
                 setTimeout(() => { closeSheet(); enterApp(); }, 700);
@@ -470,6 +476,8 @@
         openSheet('signup');
     }
     window.mqRequestAuth = gate;
+    /* Settings offers a Sign in button to a guest; it opens the sign-in sheet. */
+    window.mqOpenAuth = function(mode) { openSheet(mode || 'signin'); };
 
     // Every existing "Get Started" button calls enterWorkspace directly; capture
     // those clicks on the landing page before they reach the app shell.
@@ -529,6 +537,9 @@
         }
         paintChip();
         if (window.__mqGuest) window.__mqGuest = state.guest || !!state.user;
+        /* The saved profile comes with the session, so Settings opens showing
+           the name and picture the person picked, not a blank card. */
+        if (state.user && window.mqSetProfile) window.mqSetProfile(state.user);
         if (state.user && window.mqLoadHistory) window.mqLoadHistory();
     }
 
@@ -543,6 +554,7 @@
         try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
         /* The saved list belongs to the account that just left this page. */
         if (window.mqResetHistory) window.mqResetHistory();
+        if (window.mqResetProfile) window.mqResetProfile();
         paintChip();
         if (window.showHeroLanding) window.showHeroLanding();
         setMode('signin');
@@ -553,6 +565,20 @@
 
     /* What the sidebar profile shows: the signed-in account, or null for guest. */
     window.mqAccount = () => state.user;
+
+    /* Settings saves a name and picture on the server; this puts the saved
+       values on the signed-in account, so every place that reads it agrees. */
+    window.mqSetProfile = function(profile) {
+        if (!state.user || !profile) return;
+        state.user = Object.assign({}, state.user, {
+            name: profile.name || state.user.name,
+            first: typeof profile.first === 'string' ? profile.first : (state.user.first || ''),
+            last: typeof profile.last === 'string' ? profile.last : (state.user.last || ''),
+            img: typeof profile.img === 'string' ? profile.img : (state.user.img || '')
+        });
+        paintChip();
+        if (window.paintAccount) window.paintAccount();
+    };
 
     /* ------------------------- sign-out confirmation ------------------------ */
     /* Signing out deletes the session on the server, so the button asks first

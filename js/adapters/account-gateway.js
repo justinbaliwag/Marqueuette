@@ -96,6 +96,9 @@
             },
             changePassword(currentPassword, newPassword) {
                 return call(API, '/password', postBody({ currentPassword, newPassword }));
+            },
+            saveProfile(profile) {
+                return call(API, '/profile', postBody(profile));
             }
         };
     }

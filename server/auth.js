@@ -238,7 +238,7 @@ router.post('/signup', async (req, res) => {
     }
     await createSession(req, res, user);
 
-    res.status(201).json({ ok: true, user: { email: user.email, name: user.name } });
+    res.status(201).json({ ok: true, user: await sessionUser({ email: user.email, name: user.name }) });
 });
 
 /* Sign in to an existing account. */
@@ -269,7 +269,9 @@ router.post('/signin', async (req, res) => {
     }
 
     await createSession(req, res, user);
-    res.json({ ok: true, user: { email: user.email, name: user.name } });
+    /* The name and picture saved in Settings ride along, so signing in again
+       shows the same profile without a page reload. */
+    res.json({ ok: true, user: await sessionUser({ email: user.email, name: user.name }) });
 });
 
 /* Change the password of the account that is signed in right now.
@@ -316,11 +318,74 @@ router.post('/password', async (req, res) => {
     res.json({ ok: true });
 });
 
-/* Who am I? (used on page load to restore a session) */
+/* Who am I? (used on page load to restore a session)
+   The saved name and picture travel with the answer, so signing out and
+   back in brings the profile the person set in Settings. */
+async function sessionUser(s) {
+    const base = { email: s.email, name: s.name };
+    try {
+        const user = await accounts.findUser({ email: s.email });
+        if (user) {
+            base.name = user.name || base.name;
+            base.first = user.first || '';
+            base.last = user.last || '';
+            base.img = user.avatar || '';
+        } else {
+            base.first = '';
+            base.last = '';
+            base.img = '';
+        }
+    } catch (err) {
+        console.error('Could not read the profile:', err.message);
+    }
+    return base;
+}
+
 router.get('/me', async (req, res) => {
     const s = await currentUser(req);
     if (!s) return res.json({ ok: true, user: null });
-    res.json({ ok: true, user: { email: s.email, name: s.name } });
+    res.json({ ok: true, user: await sessionUser(s) });
+});
+
+/* Save the name and picture of the account signed in right now. The picture
+   is a small data URL, so it is capped instead of trusting the browser. */
+router.post('/profile', async (req, res) => {
+    const s = await currentUser(req);
+    if (!s) return res.status(401).json({ ok: false, reason: 'Sign in to save your profile.' });
+
+    const first = String((req.body && req.body.first) || '').trim().slice(0, 40);
+    const last = String((req.body && req.body.last) || '').trim().slice(0, 40);
+    const img = String((req.body && req.body.img) || '');
+
+    if (!first) return res.status(400).json({ ok: false, reason: 'Enter a first name.' });
+    if (img && !/^data:image\/(png|jpeg|gif);base64,/.test(img)) {
+        return res.status(400).json({ ok: false, reason: 'That picture is not a PNG, JPEG or GIF image.' });
+    }
+    if (img.length > 2 * 1024 * 1024) {
+        return res.status(413).json({ ok: false, reason: 'That picture is too large. Choose a smaller one.' });
+    }
+
+    let user = null;
+    try {
+        user = await accounts.findUser({ email: s.email });
+    } catch (err) {
+        console.error('Could not read the account:', err.message);
+        return res.status(503).json({ ok: false, reason: 'The account store is unavailable right now. Try again in a moment.' });
+    }
+    if (!user) return res.status(401).json({ ok: false, reason: 'That account no longer exists.' });
+
+    try {
+        user.first = first;
+        user.last = last;
+        user.name = `${first} ${last}`.trim();
+        user.avatar = img;
+        user = await accounts.updateUser(user);
+    } catch (err) {
+        console.error('Could not save the profile:', err.message);
+        return res.status(503).json({ ok: false, reason: 'The account store is unavailable right now. Try again in a moment.' });
+    }
+
+    res.json({ ok: true, user: { email: user.email, name: user.name, first, last, img } });
 });
 
 /* Sign out. */
