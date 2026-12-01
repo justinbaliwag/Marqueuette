@@ -1668,6 +1668,25 @@
                 : esc((label || 'G').charAt(0).toUpperCase());
         }
         if (name) name.textContent = label || 'Guest';
+        paintWelcome();
+    }
+
+    /* The pill above "Where should we start?". Only a signed-in account sees it,
+       with their own first and last name, so it follows whatever they saved in
+       Settings. A guest sees nothing there. */
+    function paintWelcome() {
+        const pill = document.getElementById('welcomePill');
+        if (!pill) return;
+        const u = window.mqAccount && window.mqAccount();
+        if (!u) {
+            pill.hidden = true;
+            return;
+        }
+        const p = profileFields();
+        const full = profileName(p) || accountName();
+        const text = document.getElementById('welcomePillText');
+        if (text) text.textContent = full ? `Welcome back, ${full}` : 'Welcome back';
+        pill.hidden = false;
     }
     window.paintAccount = paintProfile;
     /* Signing out drops the visit profile, so the next person sees Guest. */

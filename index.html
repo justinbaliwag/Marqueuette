@@ -920,10 +920,8 @@
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
                     <span class="open-sidebar-label">Open sidebar</span>
                 </button>
-                <div class="osint-status-badge">
-                    <span class="live-dot" style="margin:0;"></span>
-                    <span>Public posts, last 30 days • more than 5 reactions</span>
-                </div>
+                <!-- The "Public posts, last 30 days" badge is gone: the scope is
+                     already shown on the prompt bar chip (Brands, 30d). -->
             </div>
 
         </header>
@@ -934,9 +932,11 @@
                 <div class="ambient-glow"></div>
 
                 <div class="compare-center-box">
-                    <div class="welcome-pill">
+                    <!-- Shown only for a signed-in account, with their own name
+                         filled in by paintProfile(). A guest never sees it. -->
+                    <div class="welcome-pill" id="welcomePill" hidden>
                         <span class="live-dot" style="margin:0;"></span>
-                        <span>Welcome back, Strategist</span>
+                        <span id="welcomePillText">Welcome back</span>
                     </div>
                     <h1 class="gemini-heading">Where should we start?</h1>
 
