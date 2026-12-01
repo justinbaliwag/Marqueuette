@@ -1,6 +1,15 @@
 (() => {
     'use strict';
 
+    /* The account door wired in js/composition/app.js. Every account request
+       in this file goes through it, so the page never learns server paths. */
+    function accountDoor() {
+        if (window.WST && window.WST.account) return window.WST.account;
+        const adapters = window.WSTAdapters || {};
+        if (!window.__mqAccount) window.__mqAccount = adapters.createAccountGateway();
+        return window.__mqAccount;
+    }
+
     /* ==================== 1. APPLE FLUID INTERFACE PHYSICS ENGINE (SPRING + RUBBERBAND + PROJECTION) ==================== */
     const REDUCED_MOTION = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -163,6 +172,7 @@
         profile: { first: 'Guest', last: '', email: '', img: '' },
         settingsTab: 'Profile',
         settingsDraft: null,
+        pwOpen: false,
         settingsConfirm: null,
         activeQuery: 'Jollibee vs McDo',
         activeProfiles: [],
@@ -187,12 +197,7 @@
        so signing out and back in brings it. A guest keeps only the visit list. */
     function rememberComparison(query, cat) {
         if (!window.mqAccount || !window.mqAccount()) return;
-        fetch('/api/auth/history', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ query, cat: cat === 'product' ? 'product' : 'brand' })
-        }).catch(() => {});
+        accountDoor().rememberHistory(query, cat === 'product' ? 'product' : 'brand');
     }
 
     /* Read the saved list for the signed-in account and show it in the sidebar.
@@ -201,8 +206,7 @@
        on the same computer never see each other's comparisons. */
     window.mqLoadHistory = function() {
         if (!window.mqAccount || !window.mqAccount()) return Promise.resolve(false);
-        return fetch('/api/auth/history', { credentials: 'include' })
-            .then(r => r.json())
+        return accountDoor().history()
             .then(data => {
                 if (!data || !data.signedIn) return false;
                 const saved = (data.history || [])
@@ -218,7 +222,7 @@
     /* Signing out, or clearing the list on purpose, also clears it on the server. */
     window.mqClearServerHistory = function() {
         if (!window.mqAccount || !window.mqAccount()) return;
-        fetch('/api/auth/history/clear', { method: 'POST', credentials: 'include' }).catch(() => {});
+        accountDoor().clearHistory();
     };
 
     /* Back to the visit list when the signed-in account leaves: the saved rows
@@ -536,17 +540,15 @@
             return;
         }
 
-        fetch('/api/explain', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        })
-            .then(r => r.json())
-            .then(data => {
-                if (!data || !data.ok) return;
-                showExplanation(document.getElementById('verdictWhy'), data.summary || data.answer, data.chart, data.note, data.evidence);
-            })
-            .catch(() => {});
+        const gateway = (window.WSTAdapters || {}).createExplainGateway;
+        if (gateway) {
+            gateway().explain(payload)
+                .then(data => {
+                    if (!data || !data.ok) return;
+                    showExplanation(document.getElementById('verdictWhy'), data.summary || data.answer, data.chart, data.note, data.evidence);
+                })
+                .catch(() => {});
+        }
     }
 
     /* The explainer only keeps the posts it found now, for the full report.
@@ -1532,6 +1534,7 @@
         const printedFrom = document.title;
 
         const restore = () => {
+            document.body.classList.remove('print-report');
             document.title = printedFrom;
             // Put the charts back the way they were, once the paper is gone
             drawn();
@@ -1540,6 +1543,7 @@
         drawn();
 
         document.title = `Marqueuette \u2014 ${state.activeQuery}`;
+        document.body.classList.add('print-report');
 
         window.removeEventListener('afterprint', restore);
         window.addEventListener('afterprint', restore);
@@ -1604,12 +1608,45 @@
        visit profile only overrides it once the person actually saved a name in
        Settings. Before any save, an account holder sees their own name; anyone
        browsing without an account keeps the "Guest" name. */
+    /* A guest has no account on the server, so their name and picture are kept
+       on this device. Without this, a reload or a sign-out wiped them back to
+       "Guest" even though Settings said "Profile saved". */
+    const GUEST_PROFILE_KEY = 'marqueuette_guest_profile';
+    const EMPTY_PROFILE = { first: 'Guest', last: '', email: '', img: '' };
+    function guestProfile() {
+        try {
+            const g = JSON.parse(localStorage.getItem(GUEST_PROFILE_KEY) || 'null');
+            if (!g || typeof g !== 'object') return { ...EMPTY_PROFILE };
+            return {
+                first: (typeof g.first === 'string' && g.first) ? g.first : 'Guest',
+                last: typeof g.last === 'string' ? g.last : '',
+                email: typeof g.email === 'string' ? g.email : '',
+                img: typeof g.img === 'string' ? g.img : ''
+            };
+        } catch (_) {
+            return { ...EMPTY_PROFILE };
+        }
+    }
+    function keepGuestProfile(p) {
+        try {
+            localStorage.setItem(GUEST_PROFILE_KEY, JSON.stringify({
+                first: p.first || '', last: p.last || '', email: p.email || '', img: p.img || ''
+            }));
+        } catch (_) {}
+    }
+    function dropGuestProfile() {
+        try { localStorage.removeItem(GUEST_PROFILE_KEY); } catch (_) {}
+    }
+
     function profileFields() {
         const p = state.profile;
         const u = (window.mqAccount && window.mqAccount()) || null;
-        if (!u) return { first: p.first, last: p.last, email: p.email, img: p.img };
+        if (!u) return guestProfile();
         if (state.profileSet) {
             return { first: p.first, last: p.last, email: p.email || u.email, img: p.img };
+        }
+        if (u.first || u.last || u.img) {
+            return { first: u.first || '', last: u.last || '', email: u.email || '', img: u.img || '' };
         }
         const parts = String(u.name || '').trim().split(/\s+/);
         return {
@@ -1624,16 +1661,22 @@
         const p = profileFields();
         const badge = document.querySelector('.user-mini .avatar-badge');
         const name = document.querySelector('.user-mini .user-meta strong');
-        const acct = accountName();
-        const label = acct || profileName(p);
+        const label = profileName(p) || accountName();
         if (badge) {
-            badge.innerHTML = (!acct && p.img)
+            badge.innerHTML = p.img
                 ? `<img alt="" src="${attr(p.img)}">`
                 : esc((label || 'G').charAt(0).toUpperCase());
         }
         if (name) name.textContent = label || 'Guest';
     }
     window.paintAccount = paintProfile;
+    /* Signing out drops the visit profile, so the next person sees Guest. */
+    window.mqResetProfile = function() {
+        state.profile = { first: 'Guest', last: '', email: '', img: '' };
+        state.profileSet = false;
+        dropGuestProfile();
+        paintProfile();
+    };
 
     function listHTML(items, emptyText) {
         if (!items.length) return `<p class="stg-empty">${emptyText}</p>`;
@@ -1643,9 +1686,160 @@
             </button></li>`).join('')}</ul>`;
     }
 
+    /* ---------------------------- password --------------------------------- */
+    /* Turns any chosen picture into a small square JPEG under about 100 KB,
+       so it fits in the account save and loads fast in the sidebar. */
+    function shrinkImage(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('read'));
+            reader.onload = () => {
+                const img = new Image();
+                img.onerror = () => reject(new Error('decode'));
+                img.onload = () => {
+                    try {
+                        const side = 320;
+                        const canvas = document.createElement('canvas');
+                        canvas.width = side;
+                        canvas.height = side;
+                        const ctx = canvas.getContext('2d');
+                        /* Centre-crop to a square first, so a tall photo is not
+                           squeezed out of shape. */
+                        const s = Math.min(img.width, img.height);
+                        ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, side, side);
+                        resolve(canvas.toDataURL('image/jpeg', 0.85));
+                    } catch (_) {
+                        reject(new Error('draw'));
+                    }
+                };
+                img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+    /* Only a real account has a password to change; a guest has no account at
+       all, so the section tells them how to get one instead of failing. */
+    function pwAccount() {
+        return (window.mqAccount && window.mqAccount()) || null;
+    }
+
+    function pwNote() {
+        if (!pwAccount()) return 'Sign in with your own account to set a password.';
+        if (state.pwOpen) return 'Type your current password, then the new one. At least 8 characters.';
+        return 'Change the password you sign in with.';
+    }
+
+    function pwButton() {
+        if (!pwAccount()) return '';
+        if (state.pwOpen) return '';
+        return '<button type="button" class="btn-res" data-act="pw-open">Change password</button>';
+    }
+
+    /* The eye button switches a password box between hidden and visible text. */
+    const PW_EYE_OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+    const PW_EYE_SHUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 20 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+    function pwEye(id) {
+        return `<span class="stg-pw-wrap">
+                    <input class="stg-input" id="${id}" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+                    <button type="button" class="stg-eye" data-act="pw-eye" data-eye="${id}" aria-label="Show password" aria-pressed="false">${PW_EYE_OPEN}</button>
+                </span>`;
+    }
+
+    function togglePwEye(btn) {
+        const input = document.getElementById(btn.dataset.eye);
+        if (!input) return;
+        const shown = input.type === 'text';
+        input.type = shown ? 'password' : 'text';
+        btn.innerHTML = shown ? PW_EYE_OPEN : PW_EYE_SHUT;
+        btn.setAttribute('aria-pressed', String(!shown));
+        btn.setAttribute('aria-label', shown ? 'Show password' : 'Hide password');
+        btn.title = shown ? 'Show password' : 'Hide password';
+        input.focus();
+    }
+
+    function pwMatchHint() {
+        const nw = document.getElementById('stgPwNew');
+        const cf = document.getElementById('stgPwConfirm');
+        const hint = document.getElementById('stgPwConfirmHint');
+        if (!nw || !cf || !hint) return;
+        if (!cf.value) { hint.textContent = ''; hint.className = 'stg-hint'; return; }
+        const same = nw.value === cf.value;
+        hint.textContent = same ? 'Both passwords match.' : 'These passwords do not match yet.';
+        hint.className = 'stg-hint ' + (same ? 'is-good' : 'is-bad');
+    }
+
+    function pwForm() {
+        return `
+            <div class="stg-sec stg-pw">
+                <label class="stg-field">Current password
+                    <span class="stg-pw-wrap">
+                        <input class="stg-input" id="stgPwCurrent" type="password" autocomplete="current-password" placeholder="Your password now">
+                        <button type="button" class="stg-eye" data-act="pw-eye" data-eye="stgPwCurrent" aria-label="Show password" aria-pressed="false">${PW_EYE_OPEN}</button>
+                    </span>
+                </label>
+                <label class="stg-field">New password
+                    ${pwEye('stgPwNew')}
+                </label>
+                <label class="stg-field">Confirm new password
+                    <span class="stg-pw-wrap">
+                        <input class="stg-input" id="stgPwConfirm" type="password" autocomplete="new-password" placeholder="Type the new password again">
+                        <button type="button" class="stg-eye" data-act="pw-eye" data-eye="stgPwConfirm" aria-label="Show password" aria-pressed="false">${PW_EYE_OPEN}</button>
+                    </span>
+                </label>
+                <div class="stg-hint" id="stgPwConfirmHint"></div>
+                <div class="stg-err" id="stgPwErr" role="alert"></div>
+                <div class="stg-row">
+                    <button type="button" class="btn-res primary" data-act="pw-save">Save password</button>
+                    <button type="button" class="btn-res" data-act="pw-cancel">Cancel</button>
+                </div>
+            </div>`;
+    }
+
+    function pwError(msg) {
+        const el = document.getElementById('stgPwErr');
+        if (el) el.textContent = msg || '';
+    }
+
+    async function savePassword(t) {
+        const cur = document.getElementById('stgPwCurrent');
+        const nw = document.getElementById('stgPwNew');
+        const cf = document.getElementById('stgPwConfirm');
+        if (!cur || !nw || !cf) return;
+        const currentPassword = cur.value;
+        const newPassword = nw.value;
+        if (newPassword.length < 8) { pwError('Use at least 8 characters for your new password.'); return; }
+        if (newPassword !== cf.value) {
+            pwError(cf.value ? 'The two new passwords do not match.' : 'Type the new password again to confirm it.');
+            cf.focus();
+            return;
+        }
+        t.disabled = true;
+        pwError('');
+        try {
+            await accountDoor().changePassword(currentPassword, newPassword);
+            state.pwOpen = false;
+            renderSettings();
+            toast('Password changed');
+        } catch (err) {
+            const reason = (err && (err.message || (err.data && err.data.reason))) || '';
+            if (reason && reason !== 'Request failed') { pwError(reason); return; }
+            pwError('Cannot reach the server. Start it with npm start and try again.');
+        } finally {
+            t.disabled = false;
+        }
+    }
+
+    /* A guest has no account, so their name, email and picture cannot be
+       changed. Fields show as plain read-only values. */
+    function isGuest() {
+        return !(window.mqAccount && window.mqAccount());
+    }
+
     function profileBody() {
         const p = profileFields();
-        const d = state.settingsDraft || (state.settingsDraft = { first: p.first, last: p.last, email: p.email, img: p.img, ro: true });
+        const d = state.settingsDraft || (state.settingsDraft = { first: p.first, last: p.last, email: p.email, img: p.img });
+        const guest = isGuest();
         return `
             <div class="stg-sec">
                 <div class="stg-pic">
@@ -1653,34 +1847,38 @@
                     <div>
                         <b>Profile picture</b>
                         <div class="stg-row">
-                            <button type="button" class="btn-res primary" data-act="upload">Upload image</button>
-                            <button type="button" class="btn-res" data-act="rm-img" ${d.img ? '' : 'disabled'}>Remove</button>
+                            <button type="button" class="btn-res primary" data-act="upload" ${guest ? 'disabled' : ''}>Upload image</button>
+                            <button type="button" class="btn-res" data-act="rm-img" ${(!guest && d.img) ? '' : 'disabled'}>Remove</button>
                         </div>
-                        <div class="stg-note">PNG, JPEG or GIF under 10 MB. Read on your device and kept for this visit only.</div>
+                        <div class="stg-note">${guest
+                            ? 'Sign in to add a profile picture.'
+                            : 'PNG, JPEG or GIF under 10 MB. Kept with your account when you press Save.'}</div>
                         <div class="stg-err" id="stgUploadErr" role="alert"></div>
                     </div>
                     <input type="file" id="stgFile" accept="image/png,image/jpeg,image/gif" hidden>
                 </div>
                 <div class="stg-two">
-                    <label class="stg-field">First name<input class="stg-input" id="stgFirst" value="${attr(d.first)}" maxlength="40"></label>
-                    <label class="stg-field">Last name<input class="stg-input" id="stgLast" value="${attr(d.last)}" maxlength="40"></label>
+                    <label class="stg-field">First name<input class="stg-input" id="stgFirst" value="${attr(d.first)}" maxlength="40" ${guest ? 'readonly disabled' : ''}></label>
+                    <label class="stg-field">Last name<input class="stg-input" id="stgLast" value="${attr(d.last)}" maxlength="40" ${guest ? 'readonly disabled' : ''}></label>
                 </div>
                 <label class="stg-field">Email
-                    <span class="stg-inline">
-                        <input class="stg-input" id="stgEmail" type="email" value="${attr(d.email)}" placeholder="you@example.com" ${d.ro ? 'readonly' : ''}>
-                        <button type="button" class="btn-res" data-act="edit-email">Edit email</button>
-                    </span>
+                    <input class="stg-input${guest ? ' is-locked' : ''}" id="stgEmail" type="email" value="${attr(d.email)}" placeholder="you@example.com" readonly ${guest ? 'disabled tabindex="-1"' : ''}>
                 </label>
-                <div class="stg-note">Shown in this workspace only.</div>
+                <div class="stg-note">${guest
+                    ? 'You are browsing as a guest. Sign in to edit your name, email and picture.'
+                    : 'Shown in this workspace only.'}</div>
             </div>
             <div class="stg-sec stg-sec--row">
-                <div><h3>Password</h3><div class="stg-note">Password changes are not available in this build yet.</div></div>
-                <button type="button" class="btn-res" disabled>Change password</button>
+                <div><h3>Password</h3><div class="stg-note">${pwNote()}</div></div>
+                ${pwButton()}
             </div>
+            ${state.pwOpen ? pwForm() : ''}
             <div class="stg-foot">
                 <span class="stg-err" id="stgFormErr" role="alert"></span>
-                <button type="button" class="btn-res" data-act="cancel">Cancel</button>
-                <button type="button" class="btn-res primary" data-act="save">Save</button>
+                <button type="button" class="btn-res" data-act="cancel">${guest ? 'Close' : 'Cancel'}</button>
+                ${guest
+                    ? '<button type="button" class="btn-res primary" data-act="signin">Sign in</button>'
+                    : '<button type="button" class="btn-res primary" data-act="save">Save</button>'}
             </div>`;
     }
 
@@ -1783,6 +1981,7 @@
                     ${body}
                 </section>
             </div>`;
+        if (state.pwOpen) pwMatchHint();
     }
 
     window.openSettings = function(tab) {
@@ -1809,7 +2008,7 @@
     }
 
     function exportData() {
-        const p = state.profile;
+        const p = profileFields();
         return {
             profile: { first: p.first, last: p.last, email: p.email },
             preferences: { comparisonType: state.category, trendingPlatform: state.prefs.platform, theme: currentTheme() },
@@ -1818,11 +2017,42 @@
         };
     }
 
+    /* Plain readable text of what "Copy my data" puts on the clipboard */
+    function exportText() {
+        const p = profileFields();
+        const d = exportData();
+        const name = [p.first, p.last].filter(Boolean).join(' ') || 'Guest';
+        const lines = [];
+        lines.push('MY DATA');
+        lines.push('=======');
+        lines.push('');
+        lines.push('PROFILE');
+        lines.push('Name: ' + name);
+        lines.push('Email: ' + (p.email || 'Not set'));
+        lines.push('');
+        lines.push('PREFERENCES');
+        lines.push('Comparison type: ' + (d.preferences.comparisonType === 'product' ? 'Products' : 'Brands'));
+        const platNames = { all: 'All platforms', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' };
+        lines.push('Trending platform: ' + (platNames[d.preferences.trendingPlatform] || d.preferences.trendingPlatform));
+        lines.push('Color mode: ' + (d.preferences.theme === 'light' ? 'Light' : 'Dark'));
+        lines.push('');
+        lines.push('BOOKMARKS (' + d.bookmarks.length + ')');
+        if (d.bookmarks.length) d.bookmarks.forEach((q, i) => lines.push((i + 1) + '. ' + q));
+        else lines.push('None');
+        lines.push('');
+        lines.push('RECENT COMPARISONS (' + d.recent.length + ')');
+        if (d.recent.length) d.recent.forEach((q, i) => lines.push((i + 1) + '. ' + q));
+        else lines.push('None');
+        return lines.join('\n');
+    }
+
     /* Back to a clean first-visit state, then to the welcome page */
     function resetEverything(deleteAll) {
         state.profile = { first: 'Guest', last: '', email: '', img: '' };
         state.profileSet = false;
+        dropGuestProfile();
         state.settingsDraft = null;
+        state.pwOpen = false;
         state.settingsConfirm = null;
         if (deleteAll) {
             state.bookmarks = [];
@@ -1855,6 +2085,7 @@
                     state.settingsTab = t.dataset.tab;
                     state.settingsDraft = null;
                     state.settingsConfirm = null;
+                    state.pwOpen = false;
                     renderSettings();
                     break;
                 case 'back':
@@ -1862,36 +2093,88 @@
                     closeSettings();
                     break;
                 case 'upload': {
+                    /* A guest cannot upload a picture */
+                    if (isGuest()) {
+                        const err = document.getElementById('stgUploadErr');
+                        if (err) err.textContent = 'Sign in to upload a profile picture.';
+                        break;
+                    }
                     const f = document.getElementById('stgFile');
                     if (f) f.click();
                     break;
                 }
                 case 'rm-img':
+                    if (isGuest()) break;
                     syncDraft();
                     d.img = '';
                     renderSettings();
                     break;
-                case 'edit-email': {
-                    if (d) d.ro = false;
-                    const em = document.getElementById('stgEmail');
-                    if (em) { em.removeAttribute('readonly'); em.focus(); }
-                    break;
-                }
                 case 'cancel':
                     state.settingsDraft = null;
                     renderSettings();
                     break;
+                case 'signin':
+                    closeSettings();
+                    if (window.mqOpenAuth) window.mqOpenAuth('signin');
+                    break;
+                case 'pw-open':
+                    state.pwOpen = true;
+                    renderSettings();
+                    setTimeout(() => {
+                        const f = document.getElementById('stgPwCurrent');
+                        if (f) f.focus();
+                    }, 30);
+                    break;
+                case 'pw-cancel':
+                    state.pwOpen = false;
+                    renderSettings();
+                    break;
+                case 'pw-eye':
+                    togglePwEye(t);
+                    break;
+                case 'pw-save':
+                    savePassword(t);
+                    break;
                 case 'save': {
+                    if (isGuest()) {
+                        const err = document.getElementById('stgFormErr');
+                        if (err) err.textContent = 'Sign in to change your name, email or picture.';
+                        break;
+                    }
                     syncDraft();
                     const err = document.getElementById('stgFormErr');
                     if (!d.first.trim()) { err.textContent = 'Enter a first name.'; break; }
                     if (d.email.trim() && !/^\S+@\S+\.\S+$/.test(d.email.trim())) { err.textContent = 'Enter a valid email address.'; break; }
-                    state.profile = { first: d.first.trim(), last: d.last.trim(), email: d.email.trim(), img: d.img };
+                    const saved = { first: d.first.trim(), last: d.last.trim(), email: d.email.trim(), img: d.img };
+                    state.profile = saved;
                     state.profileSet = true;
                     state.settingsDraft = null;
+                    const acct = window.mqAccount && window.mqAccount();
+                    /* A guest keeps the saved name and picture on this device, so
+                       it is still there after a reload or a sign-out. */
+                    if (!acct) {
+                        keepGuestProfile(saved);
+                        paintProfile();
+                        renderSettings();
+                        toast('Profile saved on this device');
+                        break;
+                    }
                     paintProfile();
-                    toast('Profile saved');
                     renderSettings();
+                    /* A signed-in profile is kept with the account, so it comes
+                       back after signing out and in again. */
+                    t.disabled = true;
+                    accountDoor().saveProfile({ first: saved.first, last: saved.last, img: saved.img })
+                        .then(r => {
+                            if (window.mqSetProfile && r && r.user) window.mqSetProfile(r.user);
+                            paintProfile();
+                            toast('Profile saved');
+                        })
+                        .catch(ex => {
+                            const why = (ex && (ex.data && ex.data.reason || ex.message)) || '';
+                            toast(why || 'Could not reach the server. Profile saved on this device only.');
+                        })
+                        .then(() => { t.disabled = false; renderSettings(); });
                     break;
                 }
                 case 'theme':
@@ -1913,7 +2196,7 @@
                     renderSettings();
                     break;
                 case 'copy': {
-                    const text = JSON.stringify(exportData(), null, 2);
+                    const text = exportText();
                     (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
                         .then(() => toast('Data copied to clipboard'), () => toast('Copy blocked in this browser'));
                     break;
@@ -1973,10 +2256,12 @@
                 if (!f) return;
                 if (!/^image\/(png|jpeg|gif)$/.test(f.type)) { err.textContent = 'Choose a PNG, JPEG or GIF image.'; return; }
                 if (f.size > 10 * 1048576) { err.textContent = 'That image is over 10 MB. Choose a smaller one.'; return; }
-                const reader = new FileReader();
-                reader.onload = () => { syncDraft(); state.settingsDraft.img = reader.result; renderSettings(); };
-                reader.onerror = () => { err.textContent = 'That file could not be read. Try another image.'; };
-                reader.readAsDataURL(f);
+                if (err) err.textContent = '';
+                /* A phone photo is many megapixels wide; the account keeps a
+                   small square instead, so the save always fits. */
+                shrinkImage(f)
+                    .then(dataUrl => { syncDraft(); state.settingsDraft.img = dataUrl; renderSettings(); })
+                    .catch(() => { err.textContent = 'That file could not be read. Try another image.'; });
             }
         });
 
@@ -1985,6 +2270,7 @@
                 const btn = document.getElementById('stgDelBtn');
                 if (btn) btn.disabled = e.target.value !== 'DELETE';
             }
+            if (e.target.id === 'stgPwConfirm' || e.target.id === 'stgPwNew') pwMatchHint();
         });
     }
 
@@ -2007,18 +2293,18 @@
     }
 
     /* Tell the reader, honestly, whether these numbers are sample data. */
-    fetch('/api/source')
-        .then(r => r.json())
-        .then(info => {
+    const srcInfo = window.WST && window.WST.sourceInfo;
+    if (srcInfo) {
+        srcInfo.info().then(info => {
             document.querySelectorAll('.demo-badge').forEach(badge => {
-                if (info.sample) {
+                if (info && info.sample) {
                     badge.textContent = 'Sample data';
                     badge.title = 'Numbers on this screen are sample data for the demo, not measured';
                 } else {
                     badge.textContent = 'Live data';
-                    badge.title = 'Numbers on this screen are sample data for the demo, not measured';
+                    badge.title = 'Numbers on this screen come from a live source';
                 }
             });
-        })
-        .catch(() => {});
+        }).catch(() => {});
+    }
 })();

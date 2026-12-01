@@ -22,7 +22,10 @@ function createApp() {
     app.set('trust proxy', 1);
     /* No CORS on purpose: the page is served from this same address, so no
        other website can read these answers with the login cookie attached. */
-    app.use(express.json({ limit: '256kb' }));
+    /* A profile picture travels as a data URL inside the JSON body, so the
+       limit has to leave room for one. The /profile route still caps the
+       picture itself at 2 MB. */
+    app.use(express.json({ limit: '3mb' }));
 
     /* Safety headers on every answer: the page may only load itself and the
        things it needs, cannot be framed by another site, and browsers stop

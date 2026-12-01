@@ -11,7 +11,6 @@
 (() => {
     'use strict';
 
-    const API = '/api/auth';
     const GUEST_KEY = 'marqueuette_guest';
     const PENDING_KEY = 'marqueuette_pending_view';
     // Old names, kept only so someone already signed in stays signed in.
@@ -58,6 +57,7 @@
           <div class="mq-field" id="mqNameField" hidden>
             <label for="mqName">What do you want to be called? <span aria-hidden="true">(optional)</span></label>
             <input id="mqName" type="text" autocomplete="name" placeholder="Juan" maxlength="60">
+            <div class="mq-hint" id="mqNameHint"></div>
           </div>
 
           <div class="mq-field">
@@ -68,8 +68,20 @@
 
           <div class="mq-field">
             <label for="mqPassword">Password</label>
-            <input id="mqPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters" required>
+            <div class="mq-input-wrap">
+              <input id="mqPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters" required>
+              <button type="button" class="mq-eye" data-eye="mqPassword" aria-label="Show password" aria-pressed="false"></button>
+            </div>
             <div class="mq-hint" id="mqPassHint"></div>
+          </div>
+
+          <div class="mq-field" id="mqConfirmField" hidden>
+            <label for="mqConfirm">Confirm password</label>
+            <div class="mq-input-wrap">
+              <input id="mqConfirm" type="password" autocomplete="new-password" placeholder="Type it again" required>
+              <button type="button" class="mq-eye" data-eye="mqConfirm" aria-label="Show password" aria-pressed="false"></button>
+            </div>
+            <div class="mq-hint" id="mqConfirmHint"></div>
           </div>
 
           <button type="submit" class="mq-auth-primary" id="mqSubmit">Create account</button>
@@ -98,7 +110,6 @@
 
         <button type="button" class="mq-auth-guest" id="mqGuest">Continue as a guest</button>
 
-        <p class="mq-auth-foot" id="mqFoot">Local demo build &middot; accounts stay <b>on this computer</b></p>
       </div>
     `;
     document.body.appendChild(scrim);
@@ -111,6 +122,9 @@
     const nameInput = scrim.querySelector('#mqName');
     const emailInput = scrim.querySelector('#mqEmail');
     const passInput = scrim.querySelector('#mqPassword');
+    const confirmField = scrim.querySelector('#mqConfirmField');
+    const confirmInput = scrim.querySelector('#mqConfirm');
+    const confirmHint = scrim.querySelector('#mqConfirmHint');
     const emailHint = scrim.querySelector('#mqEmailHint');
     const passHint = scrim.querySelector('#mqPassHint');
     const submitBtn = scrim.querySelector('#mqSubmit');
@@ -134,11 +148,14 @@
     function paintChip() {
         const miniAvatar = document.getElementById('userMiniAvatar');
         const miniName = document.getElementById('userMiniName');
+        const label = state.user ? (state.user.name || state.user.email) : 'Guest';
         if (miniAvatar && miniName) {
-            const label = state.user ? (state.user.name || state.user.email) : 'Guest';
             miniAvatar.textContent = state.user ? label.charAt(0).toUpperCase() : 'G';
             miniName.textContent = label;
         }
+        /* The bottom-left chip follows whatever Settings saved: a picture when
+           there is one, otherwise the first letter of the name. */
+        if (window.paintAccount) window.paintAccount();
         if (!chip) return;
         if (state.user) {
             chip.classList.add('is-on');
@@ -193,8 +210,14 @@
         successPanel.hidden = true;
         tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.mode === mode)));
         nameField.hidden = !signup;
+        confirmField.hidden = !signup;
         passInput.autocomplete = signup ? 'new-password' : 'current-password';
         passInput.placeholder = signup ? 'At least 8 characters' : 'Your password';
+        confirmInput.value = '';
+        confirmInput.type = 'password';
+        confirmHint.textContent = '';
+        confirmHint.className = 'mq-hint';
+        paintEyes();
         titleEl.textContent = signup ? 'Create your account' : 'Welcome back';
         subEl.textContent = signup
             ? 'Make an account to keep your matchups, or try it as a guest first.'
@@ -221,7 +244,7 @@
         emailHint.className = 'mq-hint';
         emailTimer = setTimeout(async () => {
             try {
-                const r = await post('/check-email', { email: value });
+                const r = await accounts().checkEmail(value);
                 if (!emailInput.value.trim()) return;
                 if (r.ok) {
                     emailHint.textContent = 'Looks good.';
@@ -245,18 +268,62 @@
         passHint.className = 'mq-hint' + (n < 8 ? ' is-bad' : ' is-good');
     });
 
-    /* ------------------------------ requests ------------------------------ */
-    async function post(path, body) {
-        const res = await fetch(API + path, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify(body || {})
+    confirmInput.addEventListener('input', () => {
+        if (state.mode !== 'signup') { confirmHint.textContent = ''; return; }
+        const a = passInput.value, b = confirmInput.value;
+        if (!b) { confirmHint.textContent = ''; confirmHint.className = 'mq-hint'; return; }
+        const same = a === b;
+        confirmHint.textContent = same ? 'Both passwords match.' : 'These passwords do not match yet.';
+        confirmHint.className = 'mq-hint' + (same ? ' is-good' : ' is-bad');
+    });
+
+    /* ------------------------------- eye buttons ---------------------------- */
+    /* Each password field gets a small button that switches between hidden and
+       visible text, so a person can check what they typed. */
+    const eyeButtons = [...scrim.querySelectorAll('.mq-eye')];
+    const EYE_OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+    const EYE_SHUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 20 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+    function paintEye(btn) {
+        const input = scrim.querySelector('#' + btn.dataset.eye);
+        const shown = input.type === 'text';
+        btn.innerHTML = shown ? EYE_SHUT : EYE_OPEN;
+        btn.setAttribute('aria-pressed', String(shown));
+        btn.setAttribute('aria-label', shown ? 'Hide password' : 'Show password');
+        btn.title = shown ? 'Hide password' : 'Show password';
+    }
+
+    function paintEyes() { eyeButtons.forEach(paintEye); }
+
+    eyeButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const input = scrim.querySelector('#' + btn.dataset.eye);
+            input.type = input.type === 'text' ? 'password' : 'text';
+            paintEye(btn);
+            input.focus();
         });
-        let data = {};
-        try { data = await res.json(); } catch (_) {}
-        if (!res.ok) throw Object.assign(new Error(data.reason || 'Request failed'), { data, status: res.status });
-        return data;
+    });
+
+    /* ------------------------------ requests ------------------------------ */
+    /* Every account request goes through the account door wired in
+       js/composition/app.js, so this page never learns the server's paths. */
+    function accounts() {
+        if (window.WST && window.WST.account) return window.WST.account;
+        const adapters = window.WSTAdapters || {};
+        if (!window.__mqAccount) window.__mqAccount = adapters.createAccountGateway();
+        return window.__mqAccount;
+    }
+
+    async function signIn(email, password) {
+        return accounts().signIn(email, password);
+    }
+
+    async function signUp(email, password, name) {
+        return accounts().signUp(email, password, name);
+    }
+
+    async function signOutRequest() {
+        return accounts().signOut();
     }
 
     form.addEventListener('submit', async e => {
@@ -267,14 +334,18 @@
         const password = passInput.value;
         if (!email) return say('Enter your email address.');
         if (!password) return say('Enter your password.');
-        if (state.mode === 'signup' && password.length < 8) return say('Use at least 8 characters for your password.');
+        if (state.mode === 'signup') {
+            if (password.length < 8) return say('Use at least 8 characters for your password.');
+            if (!confirmInput.value) return say('Type your password again to confirm it.');
+            if (confirmInput.value !== password) return say('The two passwords do not match.');
+        }
 
         setBusy(true);
         say('');
         try {
-            const r = await post(state.mode === 'signup' ? '/signup' : '/signin', {
-                email, password, name: nameInput.value.trim()
-            });
+            const r = state.mode === 'signup'
+                ? await signUp(email, password, nameInput.value.trim())
+                : await signIn(email, password);
             state.user = r.user;
             state.guest = false;
             try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
@@ -290,11 +361,14 @@
                 subEl.textContent = 'It is saved on this computer. Sign in with the same email and password.';
                 say(`Account created for ${who}. Sign in to open your workspace.`, 'ok');
                 successLead.textContent = `Sign in as ${who} to open your workspace. Your email is filled in for you.`;
-                try { await fetch(API + '/signout', { method: 'POST', credentials: 'include' }); } catch (_) {}
+                try { await signOutRequest(); } catch (_) {}
                 state.user = null;
                 paintChip();
                 if (window.paintAccount) window.paintAccount();
             } else {
+                /* The saved name and picture come back with the sign-in answer,
+                   so the sidebar shows them straight away. */
+                if (window.mqSetProfile) window.mqSetProfile(r.user);
                 say('Signed in. Opening your workspace…', 'ok');
                 if (window.paintAccount) window.paintAccount();
                 setTimeout(() => { closeSheet(); enterApp(); }, 700);
@@ -319,7 +393,7 @@
             if (!sessionStorage.getItem(PENDING_KEY)) sessionStorage.setItem(PENDING_KEY, 'compare');
         } catch (_) {}
         // Server-side flow: the browser leaves for Google and comes back signed in.
-        window.location.assign(API + '/google/start');
+        window.location.assign(accounts().googleStartUrl());
     });
 
     guestBtn.addEventListener('click', () => {
@@ -336,6 +410,9 @@
         setMode('signin');
         if (created) emailInput.value = created;
         passInput.value = '';                 // never carry the old password over
+        confirmInput.value = '';
+        passHint.textContent = '';
+        passHint.className = 'mq-hint';
         say(created ? `Sign in as ${created}.` : 'Sign in to continue.', 'ok');
         emailInput.focus();
     });
@@ -399,6 +476,8 @@
         openSheet('signup');
     }
     window.mqRequestAuth = gate;
+    /* Settings offers a Sign in button to a guest; it opens the sign-in sheet. */
+    window.mqOpenAuth = function(mode) { openSheet(mode || 'signin'); };
 
     // Every existing "Get Started" button calls enterWorkspace directly; capture
     // those clicks on the landing page before they reach the app shell.
@@ -429,10 +508,9 @@
     let googleAvailable = false;
     async function checkGoogle() {
         try {
-            const r = await fetch(API + '/google-status', { credentials: 'include' });
-            const data = await r.json();
-            googleAvailable = !!data.available;
-            googleBtn.dataset.reason = data.reason || '';
+            const st = await accounts().googleStatus();
+            googleAvailable = !!st.available;
+            googleBtn.dataset.reason = st.reason || '';
         } catch (_) {
             googleAvailable = false;
         }
@@ -449,9 +527,8 @@
     /* ------------------------------ session ------------------------------- */
     async function restore() {
         try {
-            const r = await fetch(API + '/me', { credentials: 'include' });
-            const data = await r.json();
-            if (data && data.user) { state.user = data.user; state.guest = false; }
+            const user = await accounts().session();
+            if (user) { state.user = user; state.guest = false; }
         } catch (_) {
             // server not running: still allow guest browsing
         }
@@ -460,19 +537,24 @@
         }
         paintChip();
         if (window.__mqGuest) window.__mqGuest = state.guest || !!state.user;
+        /* The saved profile comes with the session, so Settings opens showing
+           the name and picture the person picked, not a blank card. */
+        if (state.user && window.mqSetProfile) window.mqSetProfile(state.user);
         if (state.user && window.mqLoadHistory) window.mqLoadHistory();
     }
 
     async function signOut() {
-        try { await fetch(API + '/signout', { method: 'POST', credentials: 'include' }); } catch (_) {}
+        try { await signOutRequest(); } catch (_) {}
         state.user = null;
         state.guest = false;
         pendingEmail = '';
         nameInput.value = '';
         passInput.value = '';
+        confirmInput.value = '';
         try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
         /* The saved list belongs to the account that just left this page. */
         if (window.mqResetHistory) window.mqResetHistory();
+        if (window.mqResetProfile) window.mqResetProfile();
         paintChip();
         if (window.showHeroLanding) window.showHeroLanding();
         setMode('signin');
@@ -483,6 +565,20 @@
 
     /* What the sidebar profile shows: the signed-in account, or null for guest. */
     window.mqAccount = () => state.user;
+
+    /* Settings saves a name and picture on the server; this puts the saved
+       values on the signed-in account, so every place that reads it agrees. */
+    window.mqSetProfile = function(profile) {
+        if (!state.user || !profile) return;
+        state.user = Object.assign({}, state.user, {
+            name: profile.name || state.user.name,
+            first: typeof profile.first === 'string' ? profile.first : (state.user.first || ''),
+            last: typeof profile.last === 'string' ? profile.last : (state.user.last || ''),
+            img: typeof profile.img === 'string' ? profile.img : (state.user.img || '')
+        });
+        paintChip();
+        if (window.paintAccount) window.paintAccount();
+    };
 
     /* ------------------------- sign-out confirmation ------------------------ */
     /* Signing out deletes the session on the server, so the button asks first
@@ -571,9 +667,11 @@
                 try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
                 paintChip();
                 if (window.paintAccount) window.paintAccount();
-                openSheet('signin');
-                say(`Signed in as ${state.user.name || state.user.email}.`, 'ok');
-                setTimeout(() => { closeSheet(); enterApp(); }, 700);
+                /* Straight into the workspace. Opening the sheet here again
+                   looked like the sign-in had failed and was asking once more,
+                   so the way back from Google skips it entirely. */
+                closeSheet();
+                enterApp();
                 return;
             }
             openSheet('signin');

@@ -157,6 +157,9 @@ function postgresStore(pool) {
                     id            TEXT PRIMARY KEY,
                     email         TEXT UNIQUE NOT NULL,
                     name          TEXT,
+                    first_name    TEXT,
+                    last_name     TEXT,
+                    avatar        TEXT,
                     password_hash TEXT,
                     google_id     TEXT,
                     provider      TEXT DEFAULT 'local',
@@ -176,6 +179,9 @@ function postgresStore(pool) {
                     category   TEXT DEFAULT 'brand',
                     created_at TIMESTAMPTZ DEFAULT now()
                 );
+                ALTER TABLE accounts ADD COLUMN IF NOT EXISTS first_name TEXT;
+                ALTER TABLE accounts ADD COLUMN IF NOT EXISTS last_name TEXT;
+                ALTER TABLE accounts ADD COLUMN IF NOT EXISTS avatar TEXT;
                 ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS account_id TEXT;
                 ALTER TABLE comparisons ADD COLUMN IF NOT EXISTS account_id TEXT;
                 CREATE INDEX IF NOT EXISTS comparisons_account_idx ON comparisons (account_id, created_at DESC);
@@ -212,6 +218,9 @@ function postgresStore(pool) {
         id: row.id,
         email: row.email,
         name: row.name,
+        first: row.first_name || '',
+        last: row.last_name || '',
+        avatar: row.avatar || '',
         passwordHash: row.password_hash,
         googleId: row.google_id,
         provider: row.provider,
@@ -236,13 +245,16 @@ function postgresStore(pool) {
         async insertUser(user) {
             await ensureSchema();
             const res = await pool.query(
-                `INSERT INTO accounts (id, email, name, password_hash, google_id, provider, created_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()))
+                `INSERT INTO accounts (id, email, name, first_name, last_name, avatar, password_hash, google_id, provider, created_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10::timestamptz, now()))
                  RETURNING *`,
                 [
                     user.id,
                     user.email,
                     user.name || null,
+                    user.first || null,
+                    user.last || null,
+                    user.avatar || null,
                     user.passwordHash || null,
                     user.googleId || null,
                     user.provider || 'local',
@@ -255,12 +267,16 @@ function postgresStore(pool) {
             await ensureSchema();
             const res = await pool.query(
                 `UPDATE accounts
-                    SET name = $2, password_hash = $3, google_id = $4, provider = $5
+                    SET name = $2, first_name = $3, last_name = $4, avatar = $5,
+                        password_hash = $6, google_id = $7, provider = $8
                   WHERE id = $1
                   RETURNING *`,
                 [
                     user.id,
                     user.name || null,
+                    user.first || null,
+                    user.last || null,
+                    user.avatar || null,
                     user.passwordHash || null,
                     user.googleId || null,
                     user.provider || 'local'

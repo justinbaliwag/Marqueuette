@@ -3,9 +3,14 @@
    Given names + a list of known entities, it says what the query means.
    It never touches the page and never invents numbers.
    ===================================================================== */
-window.WSTDomain = window.WSTDomain || {};
-
-(function (D) {
+/* Dual module: the page shares it through window.WSTDomain, a plain Node
+   test file imports it with require(). Same rules both ways. */
+(function (root, factory) {
+    'use strict';
+    const registry = (root.WSTDomain = root.WSTDomain || {});
+    factory(registry);
+    if (typeof module === 'object' && module.exports) module.exports = registry;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (D) {
     'use strict';
 
     const MAX_COMPARE = 5; // how many entities can be compared at once
@@ -85,4 +90,4 @@ window.WSTDomain = window.WSTDomain || {};
     D.MAX_COMPARE = MAX_COMPARE;
     D.parsePromptEntities = parsePromptEntities;
     D.resolveEntity = resolveEntity;
-})(window.WSTDomain);
+});

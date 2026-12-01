@@ -96,6 +96,7 @@ const RULES = {
     checkEmail: { max: 12, windowMs: 60 * 1000 },
     signup: { max: 5, windowMs: 10 * 60 * 1000 },
     signin: { max: 8, windowMs: 10 * 60 * 1000 },
+    password: { max: 5, windowMs: 10 * 60 * 1000 },
     google: { max: 10, windowMs: 10 * 60 * 1000 }
 };
 
@@ -237,7 +238,7 @@ router.post('/signup', async (req, res) => {
     }
     await createSession(req, res, user);
 
-    res.status(201).json({ ok: true, user: { email: user.email, name: user.name } });
+    res.status(201).json({ ok: true, user: await sessionUser({ email: user.email, name: user.name }) });
 });
 
 /* Sign in to an existing account. */
@@ -268,14 +269,123 @@ router.post('/signin', async (req, res) => {
     }
 
     await createSession(req, res, user);
-    res.json({ ok: true, user: { email: user.email, name: user.name } });
+    /* The name and picture saved in Settings ride along, so signing in again
+       shows the same profile without a page reload. */
+    res.json({ ok: true, user: await sessionUser({ email: user.email, name: user.name }) });
 });
 
-/* Who am I? (used on page load to restore a session) */
+/* Change the password of the account that is signed in right now.
+   The old password must be right before the new one is saved, and a
+   password that already exists can never be replaced without it. */
+router.post('/password', async (req, res) => {
+    const s = await currentUser(req);
+    if (!s) return res.status(401).json({ ok: false, reason: 'Sign in to change your password.' });
+
+    const limit = rateLimit('password', 'account:' + s.email);
+    if (limit.blocked) {
+        return res.status(429).json({ ok: false, reason: `Too many password tries. Try again in ${limit.retryAfter}s.` });
+    }
+
+    const current = String((req.body && req.body.currentPassword) || '');
+    const next = String((req.body && req.body.newPassword) || '');
+    if (next.length < 8) {
+        return res.status(400).json({ ok: false, reason: 'Use at least 8 characters for your new password.' });
+    }
+
+    let user = null;
+    try {
+        user = await accounts.findUser({ email: s.email });
+    } catch (err) {
+        console.error('Could not read the account:', err.message);
+        return res.status(503).json({ ok: false, reason: 'The account store is unavailable right now. Try again in a moment.' });
+    }
+    if (!user) return res.status(401).json({ ok: false, reason: 'That account no longer exists.' });
+
+    // An account made with Google has no password yet: the first one can be set
+    // freely. Once a password exists, the current one has to be correct.
+    if (user.passwordHash && !verifyPassword(current, user.passwordHash)) {
+        return res.status(400).json({ ok: false, reason: 'Your current password is incorrect.' });
+    }
+
+    try {
+        user.passwordHash = hashPassword(next);
+        await accounts.updateUser(user);
+    } catch (err) {
+        console.error('Could not save the new password:', err.message);
+        return res.status(503).json({ ok: false, reason: 'The account store is unavailable right now. Try again in a moment.' });
+    }
+
+    res.json({ ok: true });
+});
+
+/* Who am I? (used on page load to restore a session)
+   The saved name and picture travel with the answer, so signing out and
+   back in brings the profile the person set in Settings. */
+async function sessionUser(s) {
+    const base = { email: s.email, name: s.name };
+    try {
+        const user = await accounts.findUser({ email: s.email });
+        if (user) {
+            base.name = user.name || base.name;
+            base.first = user.first || '';
+            base.last = user.last || '';
+            base.img = user.avatar || '';
+        } else {
+            base.first = '';
+            base.last = '';
+            base.img = '';
+        }
+    } catch (err) {
+        console.error('Could not read the profile:', err.message);
+    }
+    return base;
+}
+
 router.get('/me', async (req, res) => {
     const s = await currentUser(req);
     if (!s) return res.json({ ok: true, user: null });
-    res.json({ ok: true, user: { email: s.email, name: s.name } });
+    res.json({ ok: true, user: await sessionUser(s) });
+});
+
+/* Save the name and picture of the account signed in right now. The picture
+   is a small data URL, so it is capped instead of trusting the browser. */
+router.post('/profile', async (req, res) => {
+    const s = await currentUser(req);
+    if (!s) return res.status(401).json({ ok: false, reason: 'Sign in to save your profile.' });
+
+    const first = String((req.body && req.body.first) || '').trim().slice(0, 40);
+    const last = String((req.body && req.body.last) || '').trim().slice(0, 40);
+    const img = String((req.body && req.body.img) || '');
+
+    if (!first) return res.status(400).json({ ok: false, reason: 'Enter a first name.' });
+    if (img && !/^data:image\/(png|jpeg|gif);base64,/.test(img)) {
+        return res.status(400).json({ ok: false, reason: 'That picture is not a PNG, JPEG or GIF image.' });
+    }
+    if (img.length > 2 * 1024 * 1024) {
+        return res.status(413).json({ ok: false, reason: 'That picture is too large. Choose a smaller one.' });
+    }
+
+    let user = null;
+    try {
+        user = await accounts.findUser({ email: s.email });
+    } catch (err) {
+        console.error('Could not read the account:', err.message);
+        return res.status(503).json({ ok: false, reason: 'The account store is unavailable right now. Try again in a moment.' });
+    }
+    if (!user) return res.status(401).json({ ok: false, reason: 'That account no longer exists.' });
+
+    try {
+        user.first = first;
+        user.last = last;
+        user.name = `${first} ${last}`.trim();
+        user.avatar = img;
+        user = await accounts.updateUser(user);
+    } catch (err) {
+        console.error('Could not save the profile:', err.message);
+        return res.status(503).json({ ok: false, reason: 'The account store is unavailable right now. Try again in a moment.' });
+    }
+
+    res.json({ ok: true, user: { email: user.email, name: user.name, first, last, img } });
 });
 
 /* Sign out. */
@@ -356,7 +466,7 @@ router.post('/history/clear', async (req, res) => {
    Server-side OAuth 2.0 (authorization code flow). The client secret never
    reaches the browser. Without GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET the
    button says so plainly instead of faking a login.
-   Setup guide: docs/GOOGLE-SIGN-IN.md
+   Setup: put GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env (see README, Google Sign-In section).
    ------------------------------------------------------------------------ */
 const settings = require('./config/settings');
 
@@ -421,7 +531,7 @@ router.get('/google-status', (req, res) => {
         return res.json({
             ok: true,
             available: false,
-            reason: `Google sign-in needs ${missing.join(' and ')} in the .env file. See docs/GOOGLE-SIGN-IN.md.`
+            reason: `Google sign-in needs ${missing.join(' and ')} in the .env file. See the README, section 7.`
         });
     }
     res.json({ ok: true, available: true, reason: '' });

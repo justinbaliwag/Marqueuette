@@ -4,9 +4,14 @@
    guardrails, then hand back a result. It knows nothing about the page,
    so the same checks work in a test with no browser open.
    ===================================================================== */
-window.WSTApp = window.WSTApp || {};
 
-(function (App) {
+(function (root, factory) {
+    'use strict';
+    if (typeof module === 'object' && module.exports) { module.exports = factory(root); return; }
+    root.WSTApp = root.WSTApp || {};
+    root.WSTApp.GOALS = factory(root).GOALS;
+    root.WSTApp.createCompare = factory(root).createCompare;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
 
     const GOALS = {
@@ -16,10 +21,12 @@ window.WSTApp = window.WSTApp || {};
         ok: 'ok'
     };
 
-    function createCompare(source) {
+    /* source = the content plug, D = the domain rules. */
+    function createCompare(source, D) {
+        const rules = D || (root.WSTDomain || {});
+
         function run(queryStr, category) {
-            const D = window.WSTDomain;
-            const names = D.parsePromptEntities(queryStr);
+            const names = rules.parsePromptEntities(queryStr);
 
             if (names.length < 2) {
                 const first = names[0] || 'Jollibee';
@@ -28,7 +35,7 @@ window.WSTApp = window.WSTApp || {};
                     kind: GOALS.needTwo,
                     first,
                     rival: proto.peer || 'McDo',
-                    max: D.MAX_COMPARE
+                    max: rules.MAX_COMPARE
                 };
             }
 
@@ -40,7 +47,7 @@ window.WSTApp = window.WSTApp || {};
                     kind: GOALS.unknown,
                     unknown,
                     suggestions: source.getMatchupSuggestions(category).slice(0, 3),
-                    max: D.MAX_COMPARE
+                    max: rules.MAX_COMPARE
                 };
             }
 
@@ -67,6 +74,5 @@ window.WSTApp = window.WSTApp || {};
         return { run };
     }
 
-    App.GOALS = GOALS;
-    App.createCompare = createCompare;
-})(window.WSTApp);
+    return { GOALS, createCompare };
+});
