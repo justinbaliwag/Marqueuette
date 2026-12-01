@@ -286,6 +286,14 @@
     /* ---- Trending Now: search + sort + category + platform icon filters ---- */
     const PLATFORM_NAME = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' };
 
+    /* The official platform marks, saved as image files in assets/platforms
+       so each card shows the exact logo with no extra background tile. */
+    const PLATFORM_ICON = {
+        tiktok: '<img src="assets/platforms/tiktok.png" alt="" aria-hidden="true" draggable="false">',
+        instagram: '<img src="assets/platforms/instagram.png" alt="" aria-hidden="true" draggable="false">',
+        facebook: '<img src="assets/platforms/facebook.png" alt="" aria-hidden="true" draggable="false">'
+    };
+
     function parseCount(v) {
         if (typeof v === 'number') return v;
         const m = String(v == null ? '' : v).replace(/,/g, '').match(/([\d.]+)\s*([kmb])?/i);
@@ -342,7 +350,6 @@
     function renderPulseFeed() {
         const filtered = getPulsePosts();
         const stream = document.getElementById('pulseFeedStream');
-        const platLabel = { tiktok: 'TT', instagram: 'IG', facebook: 'FB' };
 
         if (!filtered.length) {
             stream.innerHTML = `
@@ -358,7 +365,7 @@
             <article class="feed-card">
                 <div class="fc-top">
                     <div class="fc-author">
-                        <div class="plat-icon plat-${post.plat}">${platLabel[post.plat]}</div>
+                        <div class="plat-icon plat-${post.plat}" title="${esc(PLATFORM_NAME[post.plat] || post.plat)}">${PLATFORM_ICON[post.plat] || esc(PLATFORM_NAME[post.plat] || post.plat)}</div>
                         <div class="fc-handle">
                             <strong>${esc(post.handle)}</strong>
                             <span>${esc(post.plat).toUpperCase()} • ${esc(post.time)}</span>
@@ -542,16 +549,10 @@
             .catch(() => {});
     }
 
-    /* The explainer only decorates the one card now: a chart badge, and the
-       posts it found kept for the full report. The sentence stays the
-       verdict's own, so the card never says the same thing twice. */
+    /* The explainer only keeps the posts it found now, for the full report.
+       The sentence stays the verdict's own, so the card never says the same
+       thing twice and no chart-type badge is shown. */
     function showExplanation(box, answer, chart, note, evidence) {
-        const badge = document.getElementById('explainChart');
-        if (badge) {
-            badge.textContent = chart ? `Chart: ${chart}` : '';
-            badge.title = note || '';
-            badge.hidden = !chart;
-        }
         state.explainEvidence = evidence || [];
     }
 
@@ -798,8 +799,32 @@
             cEl.setAttribute('fill', e.color.hex);
 
             tEl.setAttribute('x', px.toFixed(2));
-            tEl.setAttribute('y', (py + 4).toFixed(2));
             tEl.textContent = e.name;
+
+            /* Shrink the label until it fits inside the bubble, so a long name
+               never spills over the circle edge. */
+            const bubbleR = Math.max(0, ns.r.value);
+            const maxLabelW = bubbleR * 1.5;
+            let labelSize = 12;
+            tEl.setAttribute('font-size', labelSize.toFixed(1));
+            let labelW = 0;
+            try { labelW = tEl.getComputedTextLength(); } catch (_) { labelW = 0; }
+            if (labelW > maxLabelW && labelW > 0) {
+                labelSize = Math.max(6.5, labelSize * (maxLabelW / labelW));
+                tEl.setAttribute('font-size', labelSize.toFixed(1));
+                try { labelW = tEl.getComputedTextLength(); } catch (_) { labelW = 0; }
+            }
+            if (labelW > maxLabelW * 1.05 && e.name.length > 4) {
+                let short = e.name;
+                while (short.length > 4) {
+                    short = short.slice(0, -1);
+                    tEl.textContent = short + '…';
+                    try { labelW = tEl.getComputedTextLength(); } catch (_) { labelW = maxLabelW; }
+                    if (labelW <= maxLabelW * 1.05) break;
+                }
+            }
+            tEl.setAttribute('font-size', labelSize.toFixed(1));
+            tEl.setAttribute('y', (py + labelSize * 0.34).toFixed(2));
 
             const dist = Math.hypot(ns.pullX.value, ns.pullY.value);
             if (dist > 1.5) {
@@ -1408,11 +1433,16 @@
         renderPulseFeed();
     };
 
+    /* Is this chart section open on screen right now? */
+    function sectionOpen(id) {
+        const box = document.getElementById(id);
+        return !!box && !box.hidden;
+    }
+
     /* Show / hide chart sections so the verdict card comes first */
     window.toggleResultsSection = function(which, btn) {
         const map = {
-            details: { id: 'resultsSectionDetails', label: 'Show the details', hideLabel: 'Hide the details', note: '2 charts', redraw: () => { drawSovVisual(); drawSentimentScatter(); } },
-            more: { id: 'resultsSectionMore', label: 'More detail', hideLabel: 'Hide more detail', note: 'six things measured, 5 reasons people buy', redraw: () => { drawRadarAndDrivers(); } }
+            more: { id: 'resultsSectionMore', label: 'More detail', hideLabel: 'Hide more detail', note: 'three charts, six things measured, 5 reasons people buy', redraw: () => { drawSovVisual(); drawSentimentScatter(); drawRadarAndDrivers(); } }
         };
         const cfg = map[which];
         if (!cfg) return;
@@ -1482,6 +1512,45 @@
         a.download = `Marqueuette_${state.activeQuery.replace(/\s+/g, '_')}.csv`;
         a.click();
         toast('Exported the 30-day data as a CSV file');
+    };
+
+    /* Export the report as a PDF (or an image via the browser's print dialog).
+       Only the sections already open on screen go on the paper: a collapsed
+       section stays collapsed, so the export matches what the user is seeing.
+       Charts are redrawn first, because a canvas only sizes itself while visible. */
+    window.exportPitchReport = function() {
+        if (!state.activeProfiles || state.activeProfiles.length < 2) {
+            toast('Run a comparison first, then export the report');
+            return;
+        }
+
+        // Charts only draw correctly while visible, so only touch open sections
+        const drawn = () => {
+            if (sectionOpen('resultsSectionMore')) { drawSovVisual(); drawSentimentScatter(); drawRadarAndDrivers(); }
+        };
+
+        const printedFrom = document.title;
+
+        const restore = () => {
+            document.title = printedFrom;
+            // Put the charts back the way they were, once the paper is gone
+            drawn();
+        };
+
+        drawn();
+
+        document.title = `Marqueuette \u2014 ${state.activeQuery}`;
+
+        window.removeEventListener('afterprint', restore);
+        window.addEventListener('afterprint', restore);
+
+        // Let the charts finish their first frame, then print
+        setTimeout(() => {
+            window.print();
+            toast('Choose "Save as PDF" to keep the report as a PDF file');
+            // Some browsers skip afterprint, so restoring after a delay keeps them right
+            setTimeout(restore, 800);
+        }, 380);
     };
 
     const tip = document.getElementById('chartTooltip');

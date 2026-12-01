@@ -846,7 +846,6 @@
                 <div class="avatar-badge" id="userMiniAvatar">G</div>
                 <div class="user-meta hide-on-collapse">
                     <strong id="userMiniName">Guest</strong>
-                    <span>Pro Tier</span>
                 </div>
             </div>
             <div class="sidebar-bottom-actions">
@@ -1046,7 +1045,7 @@
                     <div class="res-actions">
                         <button type="button" class="btn-res" id="btnBookmark" aria-pressed="false" onclick="bookmarkCurrentComparison()">Bookmark</button>
                         <button type="button" class="btn-res" onclick="downloadNormalizedCSV()">Export CSV</button>
-                        <button type="button" class="btn-res primary" onclick="window.print()">Export Pitch PDF / PNG</button>
+                        <button type="button" class="btn-res primary" onclick="exportPitchReport()">Export Pitch PDF / PNG</button>
                     </div>
                 </div>
 
@@ -1060,7 +1059,6 @@
                 <article class="verdict-card" id="verdictCard" aria-live="polite">
                     <div class="verdict-top">
                         <span class="verdict-tag">The short answer</span>
-                        <span class="demo-badge" id="explainChart"></span>
                     </div>
                     <h2 class="verdict-line" id="verdictLine">Jollibee is getting more attention than McDo</h2>
                     <p class="verdict-where" id="verdictWhere"></p>
@@ -1073,14 +1071,18 @@
                             <span id="verdictFresh">Based on public posts from the last 30 days</span>
                             <span class="demo-badge" title="Numbers on this screen are made up for the demo, not measured">Sample data</span>
                         </div>
-                        <button type="button" class="details-btn" id="verdictDetailsBtn" onclick="toggleResultsSection('details', this)">
-                            Show the details <small>(2 charts)</small>
-                        </button>
                     </div>
                 </article>
 
 
-                <div class="results-section trinity-grid" id="resultsSectionDetails" hidden>
+                <div class="more-detail-foot">
+                    <button type="button" class="details-btn" id="verdictMoreBtn" onclick="toggleResultsSection('more', this)">
+                        More detail <small>(three charts, six things measured, 5 reasons people buy)</small>
+                    </button>
+                </div>
+
+                <div class="results-section" id="resultsSectionMore" hidden>
+                <div class="trinity-grid">
                     <article class="viz-card col-5">
                         <div class="viz-top">
                             <div>
@@ -1114,13 +1116,6 @@
                     </article>
                 </div>
 
-                <div class="more-detail-foot">
-                    <button type="button" class="details-btn" id="verdictMoreBtn" onclick="toggleResultsSection('more', this)">
-                        More detail <small>(six things measured, 5 reasons people buy)</small>
-                    </button>
-                </div>
-
-                <div class="results-section" id="resultsSectionMore" hidden>
                     <div class="trinity-grid">
                     <article class="viz-card col-12">
                         <div class="viz-top">

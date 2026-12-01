@@ -55,6 +55,7 @@ function createApp() {
     app.get('/index.html', (req, res) => res.sendFile(path.join(ROOT_DIR, 'index.html')));
     app.use('/css', express.static(path.join(ROOT_DIR, 'css')));
     app.use('/js', express.static(path.join(ROOT_DIR, 'js')));
+    app.use('/assets', express.static(path.join(ROOT_DIR, 'assets')));
     app.use((req, res, next) => {
         if (req.method !== 'GET' && req.method !== 'HEAD') return next();
         res.status(404).type('text').send('Not found');

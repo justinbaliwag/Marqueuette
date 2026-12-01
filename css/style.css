@@ -2054,18 +2054,27 @@
         .plat-icon {
             width: 28px;
             height: 28px;
-            border-radius: 8px;
+            border-radius: 6px;
             display: grid;
             place-items: center;
             font-size: 12px;
             font-weight: 800;
             color: #FFF;
             flex-shrink: 0;
+            overflow: hidden;
         }
 
-        .plat-tiktok { background: #000000; border: 1px solid #333; }
-        .plat-instagram { background: linear-gradient(45deg, #f09433, #dc2743, #bc1888); }
-        .plat-facebook { background: #1877F2; }
+        .plat-icon img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            border-radius: 6px;
+            display: block;
+        }
+
+        .plat-tiktok { background: transparent; }
+        .plat-instagram { background: transparent; }
+        .plat-facebook { background: transparent; }
 
         .fc-handle strong {
             font-size: 13.5px;
@@ -3538,4 +3547,216 @@
     .gemini-heading { font-size: clamp(1.75rem, 7.6vw, 2.3rem); margin-bottom: 14px; }
     .compare-stage { padding-top: 12px; }
     .landing .pv-hero { padding-top: 82px; padding-bottom: 40px; }
+}
+
+/* ===== Print / Export Pitch PDF layout ===== */
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 12mm;
+    }
+
+    html, body {
+        height: auto !important;
+        overflow: visible !important;
+        background: #FFFFFF !important;
+        color: #071F15 !important;
+        color-scheme: light !important;
+    }
+
+    /* Force the light colour tokens so every panel prints readable */
+    :root, :root[data-theme="dark"], :root[data-theme="light"] {
+        --bg: #FFFFFF;
+        --bg-deep: #FFFFFF;
+        --bg-gradient: none;
+        --bg-elevated: #FFFFFF;
+        --surface: #FFFFFF;
+        --surface-2: #F1F5F2;
+        --surface-3: #E6EDE9;
+        --sidebar: #FFFFFF;
+        --topbar-scroll: #FFFFFF;
+        --ink: #071F15;
+        --muted: rgba(14, 56, 38, 0.80);
+        --tertiary: rgba(14, 56, 38, 0.64);
+        --line: rgba(14, 62, 42, 0.22);
+        --line-bright: rgba(14, 62, 42, 0.34);
+        --action: #0A291C;
+        --action-ink: #FFFFFF;
+        --pill-bg: #FFFFFF;
+        --pill-active: #FFFFFF;
+        --shadow-sm: none;
+        --shadow-md: none;
+        --specular: none;
+        --specular-strong: none;
+        --c0: #0F8A5F;
+        --c0-soft: rgba(15, 138, 95, 0.16);
+        --c0-text: #096846;
+        --c1: #B56A05;
+        --c1-soft: rgba(181, 106, 5, 0.16);
+        --c1-text: #8A4F03;
+        --c2: #C03640;
+        --c2-soft: rgba(192, 54, 64, 0.14);
+        --c2-text: #96202A;
+    }
+
+    .app-shell {
+        display: block !important;
+        height: auto !important;
+        width: auto !important;
+        overflow: visible !important;
+        transform: none !important;
+    }
+
+    .main-viewport {
+        display: block !important;
+        height: auto !important;
+        overflow: visible !important;
+        background: #FFFFFF !important;
+    }
+
+    .view-page {
+        display: none !important;
+        animation: none !important;
+    }
+
+    #view-results,
+    #view-results.active {
+        display: block !important;
+    }
+
+    .results-container {
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+
+    /* Page furniture that should never land on the paper */
+    .sidebar,
+    .sidebar-scrim,
+    .topbar,
+    .res-actions,
+    .res-nav-links,
+    .results-empty,
+    .results-back-row,
+    .more-detail-foot,
+    .chart-tooltip,
+    .toast-banner,
+    .landing,
+    .splash-screen {
+        display: none !important;
+    }
+
+    /* Names and buttons keep their words; controls that only help on screen go */
+    .details-btn,
+    .mini-toggle,
+    .segmented-thumb,
+    .verdict-details-btn {
+        display: none !important;
+    }
+
+    .verdict-foot .details-btn { display: none !important; }
+
+    /* Collapsed sections stay off the paper: print only what is open on screen */
+    #resultsBody {
+        display: block !important;
+    }
+
+    /* Only the chart panels are forced open; anything else hidden on screen
+       (an empty extra-bars strip, unopened rails) stays off the paper. */
+    #extraCompareBars[hidden],
+    #verdictRails[hidden] {
+        display: none !important;
+    }
+
+    .viz-card,
+    .verdict-card,
+    .legend-strip,
+    .extra-bars {
+        background: #FFFFFF !important;
+        border: 1px solid rgba(14, 62, 42, 0.24) !important;
+        box-shadow: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .res-title-group h1 { font-size: 22pt; }
+
+    .viz-card,
+    .results-section,
+    .verdict-card { margin-bottom: 10mm; }
+
+    .trinity-grid {
+        display: block !important;
+    }
+
+    .depth-dual-grid {
+        display: block !important;
+    }
+
+    .viz-canvas {
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+    }
+
+    /* The sentiment map is an SVG sized as 100% of its box. On paper the box
+       has no fixed height, so 100% collapsed to zero and the whole card
+       vanished from the PDF. Give it a real height and a fixed shape instead. */
+    #sentimentMapBox {
+        display: block !important;
+        height: auto !important;
+        min-height: 62mm !important;
+    }
+
+    #sentimentMapBox svg {
+        width: 100% !important;
+        height: auto !important;
+        aspect-ratio: 480 / 210;
+    }
+
+    #sovDonutBox,
+    #sovPlatBarsBox,
+    #radarSvgBox,
+    #driverBarsBox {
+        min-height: 0 !important;
+    }
+
+    .sov-split {
+        display: flex !important;
+        flex-wrap: wrap;
+        gap: 10mm;
+    }
+
+    .concise-badge,
+    .verdict-line,
+    .verdict-where {
+        color: #071F15 !important;
+    }
+
+    img, svg, canvas {
+        max-width: 100% !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        text-shadow: none !important;
+        animation: none !important;
+        transition: none !important;
+    }
+
+    a { color: #071F15 !important; text-decoration: none !important; }
+
+    /* LAST in the print block: a section left collapsed on screen must stay
+       off the paper, so this must beat the grid rules above it. */
+    [hidden],
+    [hidden] * {
+        display: none !important;
+        height: 0 !important;
+        overflow: hidden !important;
+    }
 }
