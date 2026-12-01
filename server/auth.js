@@ -1,8 +1,8 @@
 /* ============================================================================
-   Marqueuet — LOCAL AUTH (demo build)
+   Marqueuette — LOCAL AUTH (demo build)
    ----------------------------------------------------------------------------
    Everything here runs on THIS computer only:
-     - accounts are stored in Marqueuet/server/.data/users.json
+     - accounts are stored in Marqueuette/server/.data/users.json
      - passwords are scrambled with scrypt + a random salt (never stored raw)
      - sessions are random tokens in an httpOnly cookie
      - a rate limiter blocks spammers before any account work happens

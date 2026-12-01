@@ -1,4 +1,4 @@
-/* Scoped Marqueuet landing extensions; inherits the site's current emerald theme. */
+/* Scoped Marqueuette landing extensions; inherits the site's current emerald theme. */
 .mqt-ext-wrapper {
   --mqt-surface: var(--bg-elevated, rgba(10, 34, 24, .72));
   --mqt-inset: var(--surface, rgba(14, 44, 31, .64));

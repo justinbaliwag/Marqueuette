@@ -1,5 +1,5 @@
 /* ============================================================================
-   Marqueuet — sign in / sign up / guest on the landing page
+   Marqueuette — sign in / sign up / guest on the landing page
    ----------------------------------------------------------------------------
    The sheet opens when "Get Started" is clicked. Three ways in:
      - Sign up / Sign in  -> local server (accounts on this computer)
@@ -12,8 +12,24 @@
     'use strict';
 
     const API = '/api/auth';
-    const GUEST_KEY = 'marqueuet_guest';
-    const PENDING_KEY = 'marqueuet_pending_view';
+    const GUEST_KEY = 'marqueuette_guest';
+    const PENDING_KEY = 'marqueuette_pending_view';
+    // Old names, kept only so someone already signed in stays signed in.
+    const LEGACY_GUEST_KEY = 'marqueuet_guest';
+    const LEGACY_PENDING_KEY = 'marqueuet_pending_view';
+    try {
+        if (!localStorage.getItem(GUEST_KEY) && localStorage.getItem(LEGACY_GUEST_KEY) === '1') {
+            localStorage.setItem(GUEST_KEY, '1');
+            localStorage.removeItem(LEGACY_GUEST_KEY);
+        }
+    } catch (_) {}
+    try {
+        const oldPending = sessionStorage.getItem(LEGACY_PENDING_KEY);
+        if (oldPending && !sessionStorage.getItem(PENDING_KEY)) {
+            sessionStorage.setItem(PENDING_KEY, oldPending);
+            sessionStorage.removeItem(LEGACY_PENDING_KEY);
+        }
+    } catch (_) {}
 
     let state = { user: null, guest: false, mode: 'signup' };
     let busy = false;
@@ -29,7 +45,7 @@
       <div class="mq-auth-sheet" role="document">
         <button type="button" class="mq-auth-close" aria-label="Close">&times;</button>
 
-        <span class="mq-auth-mark"><i></i>Marqueuet</span>
+        <span class="mq-auth-mark"><i></i>Marqueuette</span>
         <h2 class="mq-auth-title" id="mqAuthTitle">Welcome back</h2>
         <p class="mq-auth-sub" id="mqAuthSub">One workspace for every brand matchup you want to read.</p>
 

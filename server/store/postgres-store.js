@@ -1,12 +1,12 @@
 /* ====================================================================
    POSTGRES STORE (a hosted database plug)
    --------------------------------------------------------------------
-   Same three jobs as the JSON store — save cleaned posts, read them
-   back, count them — but kept in a real database so the posts survive
+   Same two jobs as the JSON store — read saved posts back and count
+   them — but kept in a real database, so what is already there survives
    a redeploy on a host whose disk is wiped (Render, Railway, ...).
 
    The rest of the server never knows which store it is holding: it
-   asks for savePosts / findPosts / stats either way.
+   asks for findPosts / stats either way.
    ==================================================================== */
 
 const { Pool } = require('pg');
@@ -65,40 +65,6 @@ function ensureSchema() {
     return schemaReady;
 }
 
-/* Save cleaned posts. A repost already in the table is skipped. */
-async function savePosts(posts, runInfo = {}) {
-    await ensureSchema();
-    let added = 0;
-
-    for (const post of posts || []) {
-        const fp = post.fingerprint || post.id;
-        if (!fp) continue;
-        const res = await pool.query(
-            `INSERT INTO posts (fingerprint, caption, author, likes, payload)
-             VALUES ($1, $2, $3, $4, $5::jsonb)
-             ON CONFLICT (fingerprint) DO NOTHING`,
-            [fp, post.caption || '', post.author || '', post.likes || 0, JSON.stringify({ ...post, fingerprint: fp })]
-        );
-        added += res.rowCount;
-    }
-
-    await pool.query(
-        `INSERT INTO runs (query, source, kept, added, dropped, reasons)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
-        [
-            runInfo.query || '',
-            runInfo.source || 'unknown',
-            (posts || []).length,
-            added,
-            runInfo.droppedCount || 0,
-            JSON.stringify(runInfo.reasons || {})
-        ]
-    );
-
-    const total = await pool.query('SELECT count(*)::int AS n FROM posts');
-    return { added, total: total.rows[0].n };
-}
-
 /* Read saved posts back, newest first, optionally narrowed by query words. */
 async function findPosts(query, limit = 20) {
     await ensureSchema();
@@ -145,4 +111,4 @@ async function stats() {
     };
 }
 
-module.exports = { configure, savePosts, findPosts, stats, ensureSchema };
+module.exports = { configure, findPosts, stats, ensureSchema };

@@ -1,36 +1,34 @@
-# Marqueuet — Team Collaboration Guide
+# Marqueuette — Team Collaboration Guide
 
 > **Run it locally:** open a terminal in the project folder and run `npm install`, then `npm start`,
 > then open **http://localhost:3000** in your browser. Do not double-click `index.html` — login and
 > search need the little server, because a page opened straight from disk cannot keep a login cookie.
 >
 > **No sign-up needed to demo:** with no `.env` file the app runs on built-in **sample posts** and
-> shows a **Sample data** badge. Copy `.env.example` to `.env` only if you want live TikTok posts.
+> shows a **Sample data** badge. The numbers are sample data by design.
 >
-> **No database needed either:** with no `.env` file, accounts, posts and history live in plain
+> **No database needed either:** with no `.env` file, accounts and history live in plain
 > JSON files, so a fresh clone runs with `npm install` + `npm start` and nothing else. A Postgres
 > line (`DATABASE_URL`) is only needed once the site is **deployed** — see section 6.
 
-This repository contains the source code for the **Marqueuet** project. If you are new to Git and GitHub, this guide explains the core concepts and provides the exact terminal commands needed to collaborate effectively without overwriting each other's work.
+This repository contains the source code for the **Marqueuette** project. If you are new to Git and GitHub, this guide explains the core concepts and provides the exact terminal commands needed to collaborate effectively without overwriting each other's work.
 
 ##  Project Directory Structure
 ```text
-WST-FinalProject-Prototype/
+Marqueuette/
 server/                  (the back end, same shape as the browser side)
 ├── index.js             (entry point: just starts the server)
 ├── composition/app.js   (the one place that joins everything together)
-├── edge/routes.js       (web routes: search, posts, explain, auth)
-├── use-cases/           (what the app does: search-posts, explain-decision)
-├── cleaning/pipeline.js (rules that drop spam, reposts and off-topic posts)
+├── edge/routes.js       (web routes: source, posts, explain, auth)
+├── use-cases/           (what the app does: explain-decision)
 ├── store/index.js       (picks the store: Postgres if DATABASE_URL is set, else JSON)
-├── store/post-store.js  (JSON store: saves cleaned posts to data/posts.json)
-├── store/postgres-store.js (Postgres store: same three jobs, real tables)
+├── store/post-store.js  (JSON store: saved posts in data/posts.json)
+├── store/postgres-store.js (Postgres store: the same reads, real tables)
 ├── store/account-store.js  (accounts, sessions and per-account history)
-├── adapters/            (outside sources: sample data, TikTok via Apify)
-├── config/settings.js   (the one file that picks the data source)
+├── config/settings.js   (the one settings file)
 ├── auth.js              (local sign up / sign in / guest + Google)
 ├── .data/               (local accounts file, git-ignored)
-└── data/posts.json      (cleaned posts saved by the server)
+└── data/posts.json      (posts already saved in the store)
 css/
 ├── style.css            (Apple-grade translucent glassmorphism & styles)
 └── auth.css             (sign-in sheet styles)
@@ -56,7 +54,7 @@ docs/                      (Architecture + Google setup guides)
 index.html                 (Structure & semantic markup only)
 package.json               (scripts and dependencies)
 package-lock.json          (exact package versions, keep it in Git)
-.env.example               (copy to .env only for live data)
+.env.example               (copy to .env only for a database or Google sign-in)
 .gitignore                 (keeps node_modules, .env and accounts out of Git)
 README.md                  (Team documentation & deployment guides)
 ```
@@ -65,11 +63,10 @@ README.md                  (Team documentation & deployment guides)
 * **`css/style.css`**: Handles color palettes, typography, responsive grids, and translucent blur materials.
 * **`script.js`**: Page layer only — draws the charts, reads input, listens for clicks. The rules and data sit behind it.
 * **`domain/`**: The pure rules. Give it posts, it returns numbers — no page, no network, so it can be swapped or tested alone.
-* **`ports/` + `adapters/`**: Small labelled doors and the plugs behind them. Sample data and real TikTok are two plugs for the same door.
-* **`composition/app.js`**: The single file that chooses which plug is in use. Swapping sample data for live posts is one line here, not a rewrite.
+* **`ports/` + `adapters/`**: Small labelled doors and the plugs behind them, so the page never talks to the server directly.
 * **`demo-data.js`**: Holds every sample number the app shows. Change this file only, and the whole demo shows a different dataset.
 * **`store/index.js`**: The one file that chooses the storage. No `DATABASE_URL` means the JSON files, so the professor's clone still runs with no setup.
-* **`store/postgres-store.js`** + **`store/account-store.js`**: Postgres tables for cleaned posts, accounts, sessions and history. History is filed under the account's internal id, never the email.
+* **`store/postgres-store.js`** + **`store/account-store.js`**: Postgres tables for saved posts, accounts, sessions and history. History is filed under the account's internal id, never the email.
 
 ---
 
@@ -103,13 +100,13 @@ cd Desktop
 ### Step 3: Clone the Repository
 Run the clone command using the repository URL:
 ```bash
-git clone https://github.com/justinbaliwag/WST-FinalProject-Prototype.git
+git clone https://github.com/justinbaliwag/Marqueuette.git
 ```
 
 ### Step 4: Enter the Cloned Directory
 Move into the newly created folder:
 ```bash
-cd Marqueuet
+cd Marqueuette
 ```
 
 *Verification:* Run `dir` (Windows) or `ls` (macOS/Linux). You should see the project files, including `index.html`.
@@ -166,7 +163,7 @@ git push -u origin feature/your-feature-name
 
 Once your branch is pushed:
 
-1. Open the repository on GitHub: `https://github.com/justinbaliwag/WST-FinalProject-Prototype`
+1. Open the repository on GitHub: `https://github.com/justinbaliwag/Marqueuette`
 2. Look for the banner highlighting your recently pushed branch and click **Compare & pull request**.
 3. Add a concise title and description summarizing what was added or changed.
 4. Click **Create pull request**.
@@ -210,19 +207,21 @@ The clone-and-run steps above work on any computer. For a live site:
 
 1. Create a **Web Service** on [Render](https://render.com), connect this GitHub repo,
    branch `main`.
-2. Build command: `npm install` — Start command: `npm start`.
-3. Add these **Environment Variables** in Render (never put them in the repo):
+2. Name the service `marqueuette` (that name becomes the address:
+   `https://marqueuette.onrender.com`).
+3. Build command: `npm install` — Start command: `npm start`.
+4. Add these **Environment Variables** in Render (never put them in the repo):
 
 | Key | Value |
 | --- | --- |
 | `DATABASE_URL` | your Neon connection string |
 | `GOOGLE_CLIENT_ID` | from Google Cloud Console (optional) |
 | `GOOGLE_CLIENT_SECRET` | from Google Cloud Console (optional) |
-| `GOOGLE_REDIRECT_URI` | `https://YOUR-APP.onrender.com/api/auth/google/callback` |
+| `GOOGLE_REDIRECT_URI` | `https://marqueuette.onrender.com/api/auth/google/callback` |
 
-4. Add that same callback address to your OAuth client in Google Cloud Console, or Google
+5. Add that same callback address to your OAuth client in Google Cloud Console, or Google
    will refuse the sign-in.
-5. Render's free instance sleeps after ~15 minutes idle; the first visit after that takes
+6. Render's free instance sleeps after ~15 minutes idle; the first visit after that takes
    about a minute to wake.
 
 **Never commit `.env`** — it holds your database password and Google secret, and Git already

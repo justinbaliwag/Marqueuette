@@ -1479,7 +1479,7 @@
         const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `Marqueuet_${state.activeQuery.replace(/\s+/g, '_')}.csv`;
+        a.download = `Marqueuette_${state.activeQuery.replace(/\s+/g, '_')}.csv`;
         a.click();
         toast('Exported the 30-day data as a CSV file');
     };
@@ -1947,7 +1947,7 @@
                     badge.title = 'Numbers on this screen are sample data for the demo, not measured';
                 } else {
                     badge.textContent = 'Live data';
-                    badge.title = 'Numbers come from live TikTok posts through Apify';
+                    badge.title = 'Numbers on this screen are sample data for the demo, not measured';
                 }
             });
         })

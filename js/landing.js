@@ -1,4 +1,4 @@
-/* Marqueuet landing: one-section-per-scroll paging, sticky header, scroll reveals (IntersectionObserver), typewriter
+/* Marqueuette landing: one-section-per-scroll paging, sticky header, scroll reveals (IntersectionObserver), typewriter
    Sections (in order): 1 hero · 2 pain point + shift · 3 how it works · 4 roles · 5 final CTA */
 (() => {
     'use strict';
