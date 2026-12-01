@@ -1,4 +1,4 @@
-# Marqueuet — Next Steps: Database + Hexagonal Architecture
+# Marqueuette — Next Steps: Database + Hexagonal Architecture
 
 A plan for moving the current prototype from "everything in one script" to a
 hexagonal (ports & adapters) structure with a real database behind it.
@@ -52,7 +52,7 @@ Swap `memory-adapter` for `supabase-adapter` in one place (the composition root)
 and the whole app reads from the database without any domain change.
 
 ```
-marqueuet/
+marqueuette/
   src/
     domain/            entities.js  matchup.js  metrics.js  errors.js
     application/       run-comparison.js  load-pulse.js  save-comparison.js  export-csv.js
@@ -319,19 +319,18 @@ viewable.
 | Piece | File | Status |
 | --- | --- | --- |
 | All demo data in one file | `js/data/demo-data.js` | done |
-| Cleaning pipeline (spam / reposts / out of scope) | `server/cleaning/pipeline.js` | done |
+| Cleaning pipeline (spam / reposts / out of scope) | retired with the search path | removed |
 | Local post store (`data/posts.json`) | `server/store/post-store.js` | done |
-| Sample source that needs no token | `server/adapters/sample-source.js` | done |
-| Apify source behind the same contract | `server/adapters/apify-source.js` | done |
-| Search use case | `server/use-cases/search-posts.js` | done |
+| Sample source that needs no token | `server/adapters/sample-source.js` | retired |
+| Apify source behind the same contract | `server/adapters/apify-source.js` | removed |
+| Search use case | `server/use-cases/search-posts.js` | removed |
 | Explain use case (retrieve, pick chart, write answer) | `server/use-cases/explain-decision.js` | done |
-| One settings file choosing the source | `server/config/settings.js` | done |
+| One settings file | `server/config/settings.js` | done |
 | HTTP edge + composition root | `server/edge/routes.js`, `server/composition/app.js` | done |
 | Compare up to 5 entities | `js/script.js` (`MAX_COMPARE`, extra bars) | done |
 | Browser-side hexagon (`domain/`, `ports/`, `adapters/`) | not started | next phase |
 
-The explainer is **rule-based on purpose**: it retrieves the saved posts, chooses
-the chart shape from the data, and writes the paragraph from the same numbers. No
+The explainer is **rule-based on purpose**: it retrieves the saved posts, chooses the chart shape from the data, and writes the paragraph from the same numbers. No
 language model is called, so it runs offline and costs nothing. A real model is the
 next phase and replaces only the wording step.
 

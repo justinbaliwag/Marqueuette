@@ -19,9 +19,6 @@ window.WSTAdapters = window.WSTAdapters || {};
                 const resolve = window.WSTDomain.resolveEntity;
                 return rawNames.map(n => resolve(n, entities, category));
             },
-            getKnownEntities() {
-                return entities;
-            },
             getMatchupSuggestions(category) {
                 return matchups[category] || [];
             },

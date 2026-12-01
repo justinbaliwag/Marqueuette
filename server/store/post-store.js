@@ -35,7 +35,7 @@ function writeDb(db) {
     fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf8');
 }
 
-/* Save cleaned posts. Reposts of a post already saved are skipped. */
+/* Save posts into the store. Reposts of a post already saved are skipped. */
 function savePosts(posts, runInfo = {}) {
     const db = readDb();
     const known = new Set(db.posts.map(p => p.fingerprint));
@@ -94,4 +94,4 @@ function stats() {
     };
 }
 
-module.exports = { savePosts, findPosts, stats, DB_FILE };
+module.exports = { savePosts, findPosts, stats };

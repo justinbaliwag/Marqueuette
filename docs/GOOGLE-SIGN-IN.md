@@ -11,10 +11,10 @@ Until you do, the Google button in the sign-in sheet stays honest and says
 ## 1. Create the app in Google Cloud
 
 1. Open <https://console.cloud.google.com/> and sign in with your Google account.
-2. Top left: pick a project, or create one called `Marqueuet`.
+2. Top left: pick a project, or create one called `Marqueuette`.
 3. Left menu: **APIs & Services** → **OAuth consent screen**.
    - User type: **External** → Create.
-   - App name: `Marqueuet`, your email as support email, your email as developer contact.
+   - App name: `Marqueuette`, your email as support email, your email as developer contact.
    - Scopes: nothing to add by hand. The app asks only for `openid`, `email`,
      `profile` — a name and an email, never Gmail or Drive.
    - **Test users**: add the Google accounts that will sign in during the demo
@@ -23,7 +23,7 @@ Until you do, the Google button in the sign-in sheet stays honest and says
 4. Left menu: **APIs & Services** → **Credentials** → **Create credentials**
    → **OAuth client ID**.
    - Application type: **Web application**.
-   - Name: `Marqueuet local`.
+   - Name: `Marqueuette local`.
    - **Authorized JavaScript origins**: `http://localhost:3000`
    - **Authorized redirect URIs**: `http://localhost:3000/api/auth/google/callback`
    - The address must match exactly — no trailing slash, `http` not `https`.
@@ -33,7 +33,7 @@ Until you do, the Google button in the sign-in sheet stays honest and says
 
 ## 2. Put them in `.env`
 
-Create or edit `Marqueuet/.env` (this file is already in `.gitignore`):
+Create or edit `Marqueuette/.env` (this file is already in `.gitignore`):
 
 ```
 GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com

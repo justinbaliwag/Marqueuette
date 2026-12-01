@@ -1,4 +1,4 @@
-/* Marqueuet landing-page role switcher and CTA wiring. Isolated from app scripts. */
+/* Marqueuette landing-page role switcher and CTA wiring. Isolated from app scripts. */
 (() => {
     'use strict';
     const wrapper = document.getElementById('mqtExt');

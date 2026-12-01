@@ -5,10 +5,8 @@
    Layout now follows a hexagonal shape:
 
      server/edge/          what the outside world talks to (HTTP routes)
-     server/use-cases/     what the app actually does (search, explain)
-     server/cleaning/      the rules that judge incoming posts
-     server/store/         where cleaned posts are kept
-     server/adapters/      the outside sources (sample data, TikTok)
+     server/use-cases/     what the app actually does (explain)
+     server/store/         where the saved posts and accounts live
      server/config/        the one settings file
      server/composition/   the single place that joins it all together
    ==================================================================== */
@@ -19,5 +17,5 @@ const app = createApp();
 
 app.listen(settings.port, () => {
     console.log(`Server running at http://localhost:${settings.port}`);
-    console.log(`Data source: ${settings.source}${settings.source === 'sample' ? ' (sample posts, no token needed)' : ' (live TikTok via Apify)'}`);
+    console.log(`Data source: ${settings.source} (sample posts, no token needed)`);
 });

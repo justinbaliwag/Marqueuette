@@ -9,7 +9,7 @@
 
 services:
   - type: web
-    name: marqueuet
+    name: marqueuette
     runtime: node
     plan: free
     buildCommand: npm install
@@ -26,6 +26,7 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
-      # Set after the first deploy, using the real onrender.com address.
+      # Set after the first deploy. The address is https://marqueuette.onrender.com
+      # (the service name on the line above becomes the web address).
       - key: GOOGLE_REDIRECT_URI
         sync: false
