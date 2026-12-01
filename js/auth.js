@@ -58,6 +58,7 @@
           <div class="mq-field" id="mqNameField" hidden>
             <label for="mqName">What do you want to be called? <span aria-hidden="true">(optional)</span></label>
             <input id="mqName" type="text" autocomplete="name" placeholder="Juan" maxlength="60">
+            <div class="mq-hint" id="mqNameHint"></div>
           </div>
 
           <div class="mq-field">
@@ -68,8 +69,20 @@
 
           <div class="mq-field">
             <label for="mqPassword">Password</label>
-            <input id="mqPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters" required>
+            <div class="mq-input-wrap">
+              <input id="mqPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters" required>
+              <button type="button" class="mq-eye" data-eye="mqPassword" aria-label="Show password" aria-pressed="false"></button>
+            </div>
             <div class="mq-hint" id="mqPassHint"></div>
+          </div>
+
+          <div class="mq-field" id="mqConfirmField" hidden>
+            <label for="mqConfirm">Confirm password</label>
+            <div class="mq-input-wrap">
+              <input id="mqConfirm" type="password" autocomplete="new-password" placeholder="Type it again" required>
+              <button type="button" class="mq-eye" data-eye="mqConfirm" aria-label="Show password" aria-pressed="false"></button>
+            </div>
+            <div class="mq-hint" id="mqConfirmHint"></div>
           </div>
 
           <button type="submit" class="mq-auth-primary" id="mqSubmit">Create account</button>
@@ -98,7 +111,6 @@
 
         <button type="button" class="mq-auth-guest" id="mqGuest">Continue as a guest</button>
 
-        <p class="mq-auth-foot" id="mqFoot">Local demo build &middot; accounts stay <b>on this computer</b></p>
       </div>
     `;
     document.body.appendChild(scrim);
@@ -111,6 +123,9 @@
     const nameInput = scrim.querySelector('#mqName');
     const emailInput = scrim.querySelector('#mqEmail');
     const passInput = scrim.querySelector('#mqPassword');
+    const confirmField = scrim.querySelector('#mqConfirmField');
+    const confirmInput = scrim.querySelector('#mqConfirm');
+    const confirmHint = scrim.querySelector('#mqConfirmHint');
     const emailHint = scrim.querySelector('#mqEmailHint');
     const passHint = scrim.querySelector('#mqPassHint');
     const submitBtn = scrim.querySelector('#mqSubmit');
@@ -193,8 +208,14 @@
         successPanel.hidden = true;
         tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.mode === mode)));
         nameField.hidden = !signup;
+        confirmField.hidden = !signup;
         passInput.autocomplete = signup ? 'new-password' : 'current-password';
         passInput.placeholder = signup ? 'At least 8 characters' : 'Your password';
+        confirmInput.value = '';
+        confirmInput.type = 'password';
+        confirmHint.textContent = '';
+        confirmHint.className = 'mq-hint';
+        paintEyes();
         titleEl.textContent = signup ? 'Create your account' : 'Welcome back';
         subEl.textContent = signup
             ? 'Make an account to keep your matchups, or try it as a guest first.'
@@ -245,6 +266,42 @@
         passHint.className = 'mq-hint' + (n < 8 ? ' is-bad' : ' is-good');
     });
 
+    confirmInput.addEventListener('input', () => {
+        if (state.mode !== 'signup') { confirmHint.textContent = ''; return; }
+        const a = passInput.value, b = confirmInput.value;
+        if (!b) { confirmHint.textContent = ''; confirmHint.className = 'mq-hint'; return; }
+        const same = a === b;
+        confirmHint.textContent = same ? 'Both passwords match.' : 'These passwords do not match yet.';
+        confirmHint.className = 'mq-hint' + (same ? ' is-good' : ' is-bad');
+    });
+
+    /* ------------------------------- eye buttons ---------------------------- */
+    /* Each password field gets a small button that switches between hidden and
+       visible text, so a person can check what they typed. */
+    const eyeButtons = [...scrim.querySelectorAll('.mq-eye')];
+    const EYE_OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+    const EYE_SHUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 20 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+    function paintEye(btn) {
+        const input = scrim.querySelector('#' + btn.dataset.eye);
+        const shown = input.type === 'text';
+        btn.innerHTML = shown ? EYE_SHUT : EYE_OPEN;
+        btn.setAttribute('aria-pressed', String(shown));
+        btn.setAttribute('aria-label', shown ? 'Hide password' : 'Show password');
+        btn.title = shown ? 'Hide password' : 'Show password';
+    }
+
+    function paintEyes() { eyeButtons.forEach(paintEye); }
+
+    eyeButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const input = scrim.querySelector('#' + btn.dataset.eye);
+            input.type = input.type === 'text' ? 'password' : 'text';
+            paintEye(btn);
+            input.focus();
+        });
+    });
+
     /* ------------------------------ requests ------------------------------ */
     async function post(path, body) {
         const res = await fetch(API + path, {
@@ -267,7 +324,11 @@
         const password = passInput.value;
         if (!email) return say('Enter your email address.');
         if (!password) return say('Enter your password.');
-        if (state.mode === 'signup' && password.length < 8) return say('Use at least 8 characters for your password.');
+        if (state.mode === 'signup') {
+            if (password.length < 8) return say('Use at least 8 characters for your password.');
+            if (!confirmInput.value) return say('Type your password again to confirm it.');
+            if (confirmInput.value !== password) return say('The two passwords do not match.');
+        }
 
         setBusy(true);
         say('');
@@ -336,6 +397,9 @@
         setMode('signin');
         if (created) emailInput.value = created;
         passInput.value = '';                 // never carry the old password over
+        confirmInput.value = '';
+        passHint.textContent = '';
+        passHint.className = 'mq-hint';
         say(created ? `Sign in as ${created}.` : 'Sign in to continue.', 'ok');
         emailInput.focus();
     });
@@ -470,6 +534,7 @@
         pendingEmail = '';
         nameInput.value = '';
         passInput.value = '';
+        confirmInput.value = '';
         try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
         /* The saved list belongs to the account that just left this page. */
         if (window.mqResetHistory) window.mqResetHistory();

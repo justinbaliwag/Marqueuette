@@ -74,8 +74,8 @@
             --topbar-scroll: rgba(235, 244, 239, 0.82);
 
             --ink: #071F15;
-            --muted: rgba(14, 56, 38, 0.68);
-            --tertiary: rgba(14, 56, 38, 0.48);
+            --muted: rgba(14, 56, 38, 0.78);
+            --tertiary: rgba(14, 56, 38, 0.62);
             --line: rgba(14, 62, 42, 0.13);
             --line-bright: rgba(14, 62, 42, 0.26);
             --specular: inset 0 1px 0 rgba(255, 255, 255, 0.75);

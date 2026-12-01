@@ -163,6 +163,7 @@
         profile: { first: 'Guest', last: '', email: '', img: '' },
         settingsTab: 'Profile',
         settingsDraft: null,
+        pwOpen: false,
         settingsConfirm: null,
         activeQuery: 'Jollibee vs McDo',
         activeProfiles: [],
@@ -1574,6 +1575,126 @@
             </button></li>`).join('')}</ul>`;
     }
 
+    /* ---------------------------- password --------------------------------- */
+    /* Only a real account has a password to change; a guest has no account at
+       all, so the section tells them how to get one instead of failing. */
+    function pwAccount() {
+        return (window.mqAccount && window.mqAccount()) || null;
+    }
+
+    function pwNote() {
+        if (!pwAccount()) return 'Sign in with your own account to set a password.';
+        if (state.pwOpen) return 'Type your current password, then the new one. At least 8 characters.';
+        return 'Change the password you sign in with.';
+    }
+
+    function pwButton() {
+        if (!pwAccount()) return '';
+        if (state.pwOpen) return '';
+        return '<button type="button" class="btn-res" data-act="pw-open">Change password</button>';
+    }
+
+    /* The eye button switches a password box between hidden and visible text. */
+    const PW_EYE_OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+    const PW_EYE_SHUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 20 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+    function pwEye(id) {
+        return `<span class="stg-pw-wrap">
+                    <input class="stg-input" id="${id}" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+                    <button type="button" class="stg-eye" data-act="pw-eye" data-eye="${id}" aria-label="Show password" aria-pressed="false">${PW_EYE_OPEN}</button>
+                </span>`;
+    }
+
+    function togglePwEye(btn) {
+        const input = document.getElementById(btn.dataset.eye);
+        if (!input) return;
+        const shown = input.type === 'text';
+        input.type = shown ? 'password' : 'text';
+        btn.innerHTML = shown ? PW_EYE_OPEN : PW_EYE_SHUT;
+        btn.setAttribute('aria-pressed', String(!shown));
+        btn.setAttribute('aria-label', shown ? 'Show password' : 'Hide password');
+        btn.title = shown ? 'Show password' : 'Hide password';
+        input.focus();
+    }
+
+    function pwMatchHint() {
+        const nw = document.getElementById('stgPwNew');
+        const cf = document.getElementById('stgPwConfirm');
+        const hint = document.getElementById('stgPwConfirmHint');
+        if (!nw || !cf || !hint) return;
+        if (!cf.value) { hint.textContent = ''; hint.className = 'stg-hint'; return; }
+        const same = nw.value === cf.value;
+        hint.textContent = same ? 'Both passwords match.' : 'These passwords do not match yet.';
+        hint.className = 'stg-hint ' + (same ? 'is-good' : 'is-bad');
+    }
+
+    function pwForm() {
+        return `
+            <div class="stg-sec stg-pw">
+                <label class="stg-field">Current password
+                    <span class="stg-pw-wrap">
+                        <input class="stg-input" id="stgPwCurrent" type="password" autocomplete="current-password" placeholder="Your password now">
+                        <button type="button" class="stg-eye" data-act="pw-eye" data-eye="stgPwCurrent" aria-label="Show password" aria-pressed="false">${PW_EYE_OPEN}</button>
+                    </span>
+                </label>
+                <label class="stg-field">New password
+                    ${pwEye('stgPwNew')}
+                </label>
+                <label class="stg-field">Confirm new password
+                    <span class="stg-pw-wrap">
+                        <input class="stg-input" id="stgPwConfirm" type="password" autocomplete="new-password" placeholder="Type the new password again">
+                        <button type="button" class="stg-eye" data-act="pw-eye" data-eye="stgPwConfirm" aria-label="Show password" aria-pressed="false">${PW_EYE_OPEN}</button>
+                    </span>
+                </label>
+                <div class="stg-hint" id="stgPwConfirmHint"></div>
+                <div class="stg-err" id="stgPwErr" role="alert"></div>
+                <div class="stg-row">
+                    <button type="button" class="btn-res primary" data-act="pw-save">Save password</button>
+                    <button type="button" class="btn-res" data-act="pw-cancel">Cancel</button>
+                </div>
+            </div>`;
+    }
+
+    function pwError(msg) {
+        const el = document.getElementById('stgPwErr');
+        if (el) el.textContent = msg || '';
+    }
+
+    async function savePassword(t) {
+        const cur = document.getElementById('stgPwCurrent');
+        const nw = document.getElementById('stgPwNew');
+        const cf = document.getElementById('stgPwConfirm');
+        if (!cur || !nw || !cf) return;
+        const currentPassword = cur.value;
+        const newPassword = nw.value;
+        if (newPassword.length < 8) { pwError('Use at least 8 characters for your new password.'); return; }
+        if (newPassword !== cf.value) {
+            pwError(cf.value ? 'The two new passwords do not match.' : 'Type the new password again to confirm it.');
+            cf.focus();
+            return;
+        }
+        t.disabled = true;
+        pwError('');
+        try {
+            const res = await fetch('/api/auth/password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ currentPassword, newPassword })
+            });
+            let data = {};
+            try { data = await res.json(); } catch (_) {}
+            if (!res.ok) { pwError(data.reason || 'Could not change the password.'); return; }
+            state.pwOpen = false;
+            renderSettings();
+            toast('Password changed');
+        } catch (_) {
+            pwError('Cannot reach the server. Start it with npm start and try again.');
+        } finally {
+            t.disabled = false;
+        }
+    }
+
     function profileBody() {
         const p = profileFields();
         const d = state.settingsDraft || (state.settingsDraft = { first: p.first, last: p.last, email: p.email, img: p.img, ro: true });
@@ -1605,9 +1726,10 @@
                 <div class="stg-note">Shown in this workspace only.</div>
             </div>
             <div class="stg-sec stg-sec--row">
-                <div><h3>Password</h3><div class="stg-note">Password changes are not available in this build yet.</div></div>
-                <button type="button" class="btn-res" disabled>Change password</button>
+                <div><h3>Password</h3><div class="stg-note">${pwNote()}</div></div>
+                ${pwButton()}
             </div>
+            ${state.pwOpen ? pwForm() : ''}
             <div class="stg-foot">
                 <span class="stg-err" id="stgFormErr" role="alert"></span>
                 <button type="button" class="btn-res" data-act="cancel">Cancel</button>
@@ -1714,6 +1836,7 @@
                     ${body}
                 </section>
             </div>`;
+        if (state.pwOpen) pwMatchHint();
     }
 
     window.openSettings = function(tab) {
@@ -1754,6 +1877,7 @@
         state.profile = { first: 'Guest', last: '', email: '', img: '' };
         state.profileSet = false;
         state.settingsDraft = null;
+        state.pwOpen = false;
         state.settingsConfirm = null;
         if (deleteAll) {
             state.bookmarks = [];
@@ -1786,6 +1910,7 @@
                     state.settingsTab = t.dataset.tab;
                     state.settingsDraft = null;
                     state.settingsConfirm = null;
+                    state.pwOpen = false;
                     renderSettings();
                     break;
                 case 'back':
@@ -1811,6 +1936,24 @@
                 case 'cancel':
                     state.settingsDraft = null;
                     renderSettings();
+                    break;
+                case 'pw-open':
+                    state.pwOpen = true;
+                    renderSettings();
+                    setTimeout(() => {
+                        const f = document.getElementById('stgPwCurrent');
+                        if (f) f.focus();
+                    }, 30);
+                    break;
+                case 'pw-cancel':
+                    state.pwOpen = false;
+                    renderSettings();
+                    break;
+                case 'pw-eye':
+                    togglePwEye(t);
+                    break;
+                case 'pw-save':
+                    savePassword(t);
                     break;
                 case 'save': {
                     syncDraft();
@@ -1916,6 +2059,7 @@
                 const btn = document.getElementById('stgDelBtn');
                 if (btn) btn.disabled = e.target.value !== 'DELETE';
             }
+            if (e.target.id === 'stgPwConfirm' || e.target.id === 'stgPwNew') pwMatchHint();
         });
     }
 
