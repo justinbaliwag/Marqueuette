@@ -96,6 +96,7 @@ const RULES = {
     checkEmail: { max: 12, windowMs: 60 * 1000 },
     signup: { max: 5, windowMs: 10 * 60 * 1000 },
     signin: { max: 8, windowMs: 10 * 60 * 1000 },
+    password: { max: 5, windowMs: 10 * 60 * 1000 },
     google: { max: 10, windowMs: 10 * 60 * 1000 }
 };
 
@@ -269,6 +270,50 @@ router.post('/signin', async (req, res) => {
 
     await createSession(req, res, user);
     res.json({ ok: true, user: { email: user.email, name: user.name } });
+});
+
+/* Change the password of the account that is signed in right now.
+   The old password must be right before the new one is saved, and a
+   password that already exists can never be replaced without it. */
+router.post('/password', async (req, res) => {
+    const s = await currentUser(req);
+    if (!s) return res.status(401).json({ ok: false, reason: 'Sign in to change your password.' });
+
+    const limit = rateLimit('password', 'account:' + s.email);
+    if (limit.blocked) {
+        return res.status(429).json({ ok: false, reason: `Too many password tries. Try again in ${limit.retryAfter}s.` });
+    }
+
+    const current = String((req.body && req.body.currentPassword) || '');
+    const next = String((req.body && req.body.newPassword) || '');
+    if (next.length < 8) {
+        return res.status(400).json({ ok: false, reason: 'Use at least 8 characters for your new password.' });
+    }
+
+    let user = null;
+    try {
+        user = await accounts.findUser({ email: s.email });
+    } catch (err) {
+        console.error('Could not read the account:', err.message);
+        return res.status(503).json({ ok: false, reason: 'The account store is unavailable right now. Try again in a moment.' });
+    }
+    if (!user) return res.status(401).json({ ok: false, reason: 'That account no longer exists.' });
+
+    // An account made with Google has no password yet: the first one can be set
+    // freely. Once a password exists, the current one has to be correct.
+    if (user.passwordHash && !verifyPassword(current, user.passwordHash)) {
+        return res.status(400).json({ ok: false, reason: 'Your current password is incorrect.' });
+    }
+
+    try {
+        user.passwordHash = hashPassword(next);
+        await accounts.updateUser(user);
+    } catch (err) {
+        console.error('Could not save the new password:', err.message);
+        return res.status(503).json({ ok: false, reason: 'The account store is unavailable right now. Try again in a moment.' });
+    }
+
+    res.json({ ok: true });
 });
 
 /* Who am I? (used on page load to restore a session) */

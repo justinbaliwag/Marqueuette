@@ -352,6 +352,32 @@
 .stg-input--pill { border-radius: 99px; flex: 1 1 220px; width: auto; }
 .stg-select { cursor: pointer; max-width: 320px; }
 
+/* Password box + eye button share one box, so the button sits inside the field. */
+.stg-pw-wrap { position: relative; display: block; }
+.stg-pw-wrap .stg-input { padding-right: 42px; }
+.stg-eye {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    transform: translateY(-50%);
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: color .2s, background-color .2s;
+}
+.stg-eye:hover { color: var(--ink); background: var(--surface-3, rgba(255, 255, 255, .06)); }
+.stg-eye svg { width: 17px; height: 17px; display: block; }
+.stg-hint { min-height: 16px; font-size: 12.5px; color: var(--muted); }
+.stg-hint.is-good { color: var(--c0); }
+.stg-hint.is-bad { color: var(--warn); }
+
 .stg-list { list-style: none; display: grid; gap: 4px; }
 .stg-list-btn {
     width: 100%;

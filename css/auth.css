@@ -161,6 +161,7 @@
 .mq-field label {
     display: block;
     margin-bottom: 6px;
+    min-height: 16px;
     font-size: 11.5px;
     font-weight: 600;
     letter-spacing: .06em;
@@ -181,6 +182,44 @@
     transition: border-color .2s, box-shadow .2s, background .2s;
 }
 
+/* Password + eye button share one box, so the button sits inside the field. */
+.mq-input-wrap {
+    position: relative;
+}
+
+.mq-input-wrap input {
+    padding-right: 44px;
+}
+
+.mq-eye {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    transform: translateY(-50%);
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted, rgba(212, 236, 223, .68));
+    cursor: pointer;
+    transition: color .2s, background .2s;
+}
+
+.mq-eye:hover {
+    color: var(--ink);
+    background: rgba(255, 255, 255, .06);
+}
+
+.mq-eye svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+}
+
 .mq-field input::placeholder {
     color: var(--tertiary, rgba(190, 224, 206, .46));
 }
@@ -190,14 +229,20 @@
     box-shadow: 0 0 0 3px var(--c0-soft, rgba(56, 229, 150, .20));
 }
 
-/* email hint line under the field */
+/* Hint line under a field. The line is always reserved, so the gap under
+   Email and the gap under Password stay the same whether a hint is showing
+   or not. */
 .mq-hint {
     min-height: 15px;
-    margin: 6px 2px 0;
+    margin: 0 2px;
     font-size: 11.5px;
     line-height: 1.4;
     color: var(--tertiary, rgba(190, 224, 206, .46));
     transition: color .2s;
+}
+
+.mq-hint:not(:empty) {
+    padding-top: 4px;
 }
 
 .mq-hint.is-good { color: var(--ok, #38E596); }
@@ -420,40 +465,84 @@
     font-weight: 500;
 }
 
+/* Light mode: the sheet keeps its old soft glass look and the darker backdrop
+   behind it, but every line of text and every edge gets enough contrast to
+   read. The token overrides sit on the sheet itself, so they win over the
+   page-wide light tokens without touching anything else. */
+:root[data-theme="light"] .mq-auth-sheet,
+:root[data-theme="light"] .mq-confirm-card {
+    --line: rgba(10, 44, 30, 0.20);
+    --line-bright: rgba(10, 44, 30, 0.36);
+    --muted: rgba(9, 40, 27, 0.84);
+    --tertiary: rgba(9, 40, 27, 0.70);
+    --c0-text: #076B48;
+}
+
+:root[data-theme="light"] .mq-confirm-btn:hover {
+    background: rgba(7, 31, 21, 0.07);
+}
+
 /* ------------------------------ small screens ---------------------------- */
 @media (max-width: 460px) {
-    .mq-auth-scrim { padding: 14px; align-items: flex-end; }
-    .mq-auth-sheet { padding: 26px 22px 22px; border-radius: 20px; width: 100%; }
-    .mq-auth-title { font-size: 23px; }
+    .mq-auth-scrim { padding: 12px; align-items: flex-end; }
+    .mq-auth-sheet { padding: 24px 22px 20px; border-radius: 20px; width: 100%; }
+    .mq-auth-title { font-size: 22px; }
+}
+
+/* A short screen of any width (a small laptop window, a phone in landscape)
+   shrinks everything a little, so the whole sheet fits without scrolling. */
+@media (max-height: 860px) {
+    .mq-auth-scrim { padding: 12px; }
+    .mq-auth-sheet {
+        padding: 20px 22px 16px;
+        max-height: calc(100vh - 24px);
+        max-height: calc(100dvh - 24px);
+        overflow-y: auto;
+    }
+    .mq-auth-title { margin: 10px 0 4px; font-size: 22px; }
+    .mq-auth-sub { margin-bottom: 14px; font-size: 12.5px; line-height: 1.45; }
+    .mq-auth-tabs { margin-bottom: 13px; }
+    .mq-field { margin-bottom: 10px; }
+    .mq-field input { padding: 10px 13px; font-size: 16px; }
+    .mq-hint { min-height: 14px; font-size: 10.5px; }
+    .mq-auth-primary { margin-top: 2px; padding: 11px 14px; }
+    .mq-auth-or { margin: 10px 0; }
+    .mq-auth-divider { margin: 12px 0 10px; }
+    .mq-auth-google,
+    .mq-auth-guest { padding: 9px 14px; }
 }
 
 /* A short screen (a small phone, or a phone with the keyboard up) is where the
    "Continue as a guest" button used to fall below the fold. Everything
    shrinks a little so the whole sheet fits without scrolling. */
-@media (max-width: 460px) and (max-height: 760px) {
+@media (max-width: 620px) and (max-height: 900px) {
     .mq-auth-scrim { padding: 10px 12px; align-items: center; }
     .mq-auth-sheet {
-        padding: 18px 18px 16px;
+        padding: 16px 18px 14px;
         max-height: calc(100vh - 20px);
         max-height: calc(100dvh - 20px);
         overflow-y: auto;
     }
     .mq-auth-close { top: 10px; right: 10px; width: 28px; height: 28px; }
     .mq-auth-mark { font-size: 11px; }
-    .mq-auth-title { margin: 8px 0 4px; font-size: 19px; }
-    .mq-auth-sub { margin-bottom: 12px; font-size: 12.5px; line-height: 1.4; }
-    .mq-auth-tabs { margin-bottom: 12px; padding: 3px; }
-    .mq-auth-tabs button { padding: 8px 10px; font-size: 12.5px; }
-    .mq-field { margin-bottom: 9px; }
-    .mq-field label { margin-bottom: 4px; font-size: 10.5px; }
-    .mq-field input { padding: 10px 12px; font-size: 16px; }
-    .mq-hint { margin-top: 3px; min-height: 12px; font-size: 10.5px; }
-    .mq-auth-primary { padding: 11px 14px; margin-top: 2px; }
-    .mq-auth-or { margin: 10px 0; font-size: 10px; }
-    .mq-auth-google { padding: 10px 14px; font-size: 12.5px; }
-    .mq-auth-divider { margin: 12px 0 10px; }
-    .mq-auth-guest { padding: 10px 14px; font-size: 12.5px; }
-    .mq-auth-foot { margin-top: 10px; font-size: 10.5px; line-height: 1.35; }
+    .mq-auth-title { margin: 6px 0 3px; font-size: 18px; }
+    .mq-auth-sub { margin-bottom: 10px; font-size: 12.5px; line-height: 1.4; }
+    .mq-auth-tabs { margin-bottom: 10px; padding: 3px; }
+    .mq-auth-tabs button { padding: 7px 10px; font-size: 12.5px; }
+    .mq-field { margin-bottom: 8px; }
+    .mq-field label { margin-bottom: 3px; min-height: 14px; font-size: 10.5px; }
+    .mq-eye { width: 28px; height: 28px; right: 4px; }
+    .mq-eye svg { width: 16px; height: 16px; }
+    .mq-field input { padding: 9px 12px; font-size: 16px; }
+    .mq-input-wrap input { padding-right: 38px; }
+    .mq-hint { font-size: 10.5px; min-height: 14px; }
+    .mq-hint:not(:empty) { padding-top: 3px; }
+    .mq-auth-primary { padding: 10px 14px; margin-top: 0; }
+    .mq-auth-or { margin: 8px 0; font-size: 10px; }
+    .mq-auth-google { padding: 9px 14px; font-size: 12.5px; }
+    .mq-auth-divider { margin: 10px 0 8px; }
+    .mq-auth-guest { padding: 9px 14px; font-size: 12.5px; }
+    .mq-auth-foot { margin-top: 8px; font-size: 10.5px; line-height: 1.35; }
 }
 
 /* The soft phone keyboard takes about a third of the screen. When one of the
@@ -526,7 +615,7 @@ html.mq-auth-lock body {
     margin: 0 0 20px;
     font-size: 13.5px;
     line-height: 1.6;
-    color: var(--ink-soft, rgba(214, 240, 226, 0.72));
+    color: var(--muted, rgba(214, 240, 226, 0.72));
 }
 
 .mq-confirm-actions {
