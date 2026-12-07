@@ -2340,8 +2340,28 @@
 
         /* Research results reuse the dashboard cards. Only measured values are
            charted; the badge says so, in the same place the sample badge sits. */
-        .research-dashboard .verdict-card h2.verdict-tag {
+        .research-dashboard .verdict-card.sa-card {
+            max-width: none;
+            padding: clamp(18px, 3vw, 28px);
+        }
+        .research-dashboard .sa-card .sa-reasons + .verdict-where {
+            margin-top: 12px;
+        }
+        .research-dashboard .sa-card h2.sa-eyebrow {
             margin: 0;
+            font-weight: 400;
+        }
+        /* Meta on the left, pill on the right; items wrap cleanly on narrow screens. */
+        .research-dashboard .sa-foot {
+            justify-content: space-between;
+            padding-top: 14px;
+            border-top: 1px solid var(--line);
+        }
+        .sa-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+        .sa-pill.measured-pill {
+            color: var(--ok);
+            background: var(--ok-soft);
+            border-color: color-mix(in srgb, var(--ok) 40%, transparent);
         }
         .research-dashboard .verdict-rails {
             margin-top: 14px;

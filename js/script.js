@@ -575,7 +575,7 @@
         const measure = attention?.rows.some(row => row.status === 'complete') ? {
             additive: true,
             rows: attention.rows.filter(row => row.status === 'complete')
-                .map(row => ({ name: row.title, value: row.views, label: row.views.toLocaleString() + ' views' })),
+                .map(row => ({ name: row.title, value: row.views, label: row.views.toLocaleString() + ' views', change: row.changePct, span: row.span })),
             headline: trendHeadline(result, attention) || (attention.leader ? `${attention.leader}’s article drew the most reader attention`
                 : !attention.complete ? 'Article view coverage is incomplete' : 'Article views are tied'),
             where: `${attention.contextual ? 'Context for this matchup · ' : ''}English Wikipedia · ${attention.start} to ${attention.end} UTC · reader attention, not sales or sentiment`,
@@ -639,16 +639,17 @@
                 <span>${esc(row.name)}</span>
                 <small>${esc(row.label)}${measure.additive ? ` &bull; ${percentOf(row)}% ${measure.shareLabel}` : ''}</small>
             </div>`).join('')}</div></div>` : '';
-        const rails = measure ? `<div class="verdict-rails">${measure.rows.map((row, index) => `
-            <div class="verdict-rail">
-                <div class="verdict-rail-head">
-                    <span style="color:${colorAt(index).text}">${esc(row.name)}</span>
-                    <span>${measure.additive ? percentOf(row) + '%' : esc(row.label.split(' · ')[0])}</span>
+        /* Same tile layout as the sample short answer: one tile per entity. */
+        const tiles = measure ? `<ul class="sa-reasons">${measure.rows.map((row, index) => `
+            <li class="sa-reason" style="--i:${index}">
+                <div class="sa-reason-top"><b>${esc(row.name)}</b><i class="sa-dot" style="background:${colorAt(index).hex}"></i></div>
+                <div class="sa-nums">
+                    <p>${esc(row.label)}</p>
+                    ${measure.additive ? `<p>${percentOf(row)}% ${esc(measure.shareLabel)}</p>` : ''}
+                    ${Number.isFinite(row.change) ? `<p>${row.change > 0 ? '+' : ''}${row.change}% last ${row.span} vs first ${row.span} days</p>` : ''}
                 </div>
-                <div class="verdict-rail-track">
-                    <span class="verdict-rail-fill" style="width:${percentOf(row)}%; background:${colorAt(index).hex}"></span>
-                </div>
-            </div>`).join('')}</div>` : '';
+            </li>`).join('')}</ul>` : '';
+        const leadIndex = measure ? measure.rows.reduce((best, row, index) => row.value > measure.rows[best].value ? index : best, 0) : -1;
         const ring = 2 * Math.PI * 44;
         const donutLeader = measure?.additive && measure.rows.length > 1
             ? measure.rows.reduce((best, row) => row.value > best.value ? row : best) : null;
@@ -712,24 +713,24 @@
             </div>
             <article class="research-dashboard comparison-preview-card">
                 ${legend}
-                <section class="verdict-card">
-                    <div class="verdict-top">
-                        <h2 id="researchAnswerTitle" class="verdict-tag" tabindex="-1">Research answer · The short answer</h2>
-                    </div>
-                    ${result.savedAt ? `<p class="verdict-where">Saved ${esc(new Date(result.savedAt).toLocaleString())}</p>` : ''}
-                    <h3 class="verdict-line">${esc(headline)}</h3>
-                    ${measure ? `<p class="verdict-where">${esc(measure.where)}</p>` : ''}
-                    ${rails}
+                <section class="verdict-card sa-card">
+                    <h2 id="researchAnswerTitle" class="sa-eyebrow" tabindex="-1"><i style="background:${leadIndex >= 0 ? colorAt(leadIndex).hex : 'var(--c0)'}" aria-hidden="true"></i>The short answer</h2>
+                    <h3 class="sa-headline">${esc(headline)}</h3>
+                    ${measure ? `<p class="sa-sub">${esc(measure.where)}</p>` : ''}
+                    ${tiles}
                     ${result.status === 'partial'
                         ? '<p class="verdict-where">Evidence is limited. Some sources or claims could not be verified.</p>' : ''}
                     ${notice.map(text => `<p class="concise-badge" role="status">${esc(text)}</p>`).join('')}
                     ${!measure && !result.findings.length && !notice.length
                         ? '<p class="verdict-where">The search did not find enough evidence to answer this question.</p>' : ''}
-                    <div class="verdict-foot"><div class="verdict-source">
-                        ${measure ? `<span>${esc(measure.foot)}</span>` : citedLinks ? `<span>Sources: ${citedLinks}</span>` : ''}
-                        ${result.models?.length ? `<span>Written by ${esc(result.models.join(' and '))}</span>` : ''}
-                        ${measure ? '<span class="demo-badge measured-badge" title="Measured from the linked public source, not sample data">Measured data</span>' : ''}
-                    </div></div>
+                    <footer class="sa-foot">
+                        <span class="sa-meta">${[
+                            measure ? esc(measure.foot) : citedLinks ? `Sources: ${citedLinks}` : '',
+                            result.models?.length ? `Written by ${esc(result.models.join(' and '))}` : '',
+                            result.savedAt ? `Saved ${esc(new Date(result.savedAt).toLocaleString())}` : ''
+                        ].filter(Boolean).map(text => `<span>${text}</span>`).join('')}</span>
+                        ${measure ? '<span class="sa-pill measured-pill" title="Measured from the linked public source, not sample data">Measured data</span>' : ''}
+                    </footer>
                 </section>
                 ${trendCard || gapCard ? `<div class="trinity-grid">${trendCard}${gapCard}</div>` : ''}
                 ${donut || chartCard ? `<div class="trinity-grid">${donut}${chartCard}</div>` : ''}
