@@ -142,11 +142,14 @@
         { hex: 'var(--c0)', soft: 'var(--c0-soft)', text: 'var(--c0-text)' },
         { hex: 'var(--c1)', soft: 'var(--c1-soft)', text: 'var(--c1-text)' },
         { hex: 'var(--c2)', soft: 'var(--c2-soft)', text: 'var(--c2-text)' },
-        { hex: '#7C5CFF', soft: '#EDE9FF', text: '#3B2A85' },
-        { hex: '#E8A33D', soft: '#FDF2DF', text: '#7A5214' }
+        { hex: 'var(--c3)', soft: 'var(--c3-soft)', text: 'var(--c3-text)' },
+        { hex: 'var(--c4)', soft: 'var(--c4-soft)', text: 'var(--c4-text)' }
     ];
-    const MAX_COMPARE = 5;      // how many entities can be compared at once
-    const ANIMATED_CHARTS = 3;  // the spring-driven charts animate the top 3
+    const MAX_COMPARE = 4;      // how many entities can be compared at once
+    /* Every compared entity is drawn in every chart; a chart that dropped the
+       4th or 5th name would silently disagree with the verdict above it. */
+    const ANIMATED_CHARTS = MAX_COMPARE;
+    const CHART_SLOTS = Array.from({ length: ANIMATED_CHARTS }, (_, i) => i);
 
     /* ---- All demo data comes from one file: js/data/demo-data.js ---- */
     const DATA_SOURCE = window.DemoData || { entities: {}, matchups: { brand: [], product: [] }, posts: [], rawPosts: [] };
@@ -204,14 +207,23 @@
        A signed-in sidebar shows ONLY this account's rows: the demo seeds and
        whatever the previous account left on screen are dropped, so two people
        on the same computer never see each other's comparisons. */
+    let historyRequest = 0;
     window.mqLoadHistory = function() {
-        if (!window.mqAccount || !window.mqAccount()) return Promise.resolve(false);
+        /* A new account may sit on the other side of the research pilot list, so
+           what the server offers is read again, not reused from the last visit. */
+        updatePromptOffer(true);
+        const account = window.mqAccount?.();
+        if (!account) return Promise.resolve(false);
+        const request = ++historyRequest;
         return accountDoor().history()
             .then(data => {
-                if (!data || !data.signedIn) return false;
+                if (!data?.signedIn || window.mqAccount() !== account || request !== historyRequest) return false;
                 const saved = (data.history || [])
                     .filter(item => item && item.query)
-                    .map(item => ({ query: String(item.query), cat: item.cat === 'product' ? 'product' : 'brand', pinned: false }));
+                    .map(item => ({
+                        query: String(item.query), cat: item.cat === 'product' ? 'product' : 'brand',
+                        runId: item.runId, pinned: false
+                    }));
                 state.recentHistory = saved;
                 renderSidebarRecents();
                 return saved.length > 0;
@@ -219,16 +231,24 @@
             .catch(() => false);
     };
 
-    /* Signing out, or clearing the list on purpose, also clears it on the server. */
-    window.mqClearServerHistory = function() {
-        if (!window.mqAccount || !window.mqAccount()) return;
-        accountDoor().clearHistory();
+    /* Clearing the list applies to the signed-in account's saved history. */
+    window.mqClearServerHistory = async function() {
+        historyRequest++;
+        const account = window.mqAccount?.();
+        if (!account) return true;
+        await accountDoor().clearHistory();
+        return window.mqAccount() === account;
     };
 
     /* Back to the visit list when the signed-in account leaves: the saved rows
        are gone from the screen, and the demo seeds come back. */
     window.mqResetHistory = function() {
+        historyRequest++;
+        researchRequest++;
+        pendingResearch = null;
+        updatePromptOffer(true);
         state.recentHistory = [];
+        if (!document.getElementById('comparisonPreview').hidden) setResultsEmpty(true);
         renderSidebarRecents();
     };
 
@@ -266,7 +286,8 @@
             return;
         }
         document.getElementById('sidebarRecentList').innerHTML = state.recentHistory.map(item => `
-            <button type="button" class="recent-chat-row" onclick="executeComparison(${jsq(item.query)}, ${jsq(item.cat)})">
+            <button type="button" class="recent-chat-row" onclick="${item.runId
+                ? `openSavedResearch(${jsq(item.runId)})` : `executeComparison(${jsq(item.query)}, ${jsq(item.cat)})`}">
                 <span class="r-label">${esc(item.query)}</span>
                 <svg class="pin-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
             </button>
@@ -453,17 +474,11 @@
             instagram: [new SpringValue(50), new SpringValue(50), new SpringValue(0)],
             facebook: [new SpringValue(50), new SpringValue(50), new SpringValue(0)]
         },
-        radarValues: [
-            [new SpringValue(70), new SpringValue(70), new SpringValue(70), new SpringValue(70), new SpringValue(70), new SpringValue(70)],
-            [new SpringValue(60), new SpringValue(60), new SpringValue(60), new SpringValue(60), new SpringValue(60), new SpringValue(60)],
-            [new SpringValue(50), new SpringValue(50), new SpringValue(50), new SpringValue(50), new SpringValue(50), new SpringValue(50)]
-        ],
+        radarValues: CHART_SLOTS.map(i => Array.from({ length: 6 }, () => new SpringValue(70 - i * 10))),
         driverValues: {},
-        scatterNodes: [
-            { cx: new SpringValue(240), cy: new SpringValue(100), r: new SpringValue(20), pullX: new SpringValue(0), pullY: new SpringValue(0) },
-            { cx: new SpringValue(240), cy: new SpringValue(100), r: new SpringValue(20), pullX: new SpringValue(0), pullY: new SpringValue(0) },
+        scatterNodes: CHART_SLOTS.map(() => (
             { cx: new SpringValue(240), cy: new SpringValue(100), r: new SpringValue(20), pullX: new SpringValue(0), pullY: new SpringValue(0) }
-        ]
+        ))
     };
 
     /* Visual Results stays empty until the user actually runs a comparison. */
@@ -472,6 +487,9 @@
         const body = document.getElementById('resultsBody');
         if (box) box.hidden = !empty;
         if (body) body.hidden = empty;
+        const preview = document.getElementById('comparisonPreview');
+        preview.hidden = true;
+        preview.replaceChildren();
     }
 
     function isBookmarked() {
@@ -487,6 +505,240 @@
         btn.setAttribute('aria-pressed', String(on));
     }
 
+    function researchBar(value, max) {
+        return `<meter class="research-chart-bar" aria-hidden="true" min="0" max="${max}" value="${value}"></meter>`;
+    }
+
+    /* For a trend chart the headline states the largest measured change. */
+    function trendHeadline(result, attention) {
+        if (result.chart?.type !== 'line') return '';
+        const moved = (attention.rows || []).filter(row => row.status === 'complete' && Number.isFinite(row.changePct))
+            .sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct))[0];
+        if (!moved) return '';
+        if (moved.changePct === 0) return `Article views held steady over ${attention.start} to ${attention.end}`;
+        return `${moved.title}’s article views ${moved.changePct > 0 ? 'rose' : 'fell'} ${Math.abs(moved.changePct)}% from the first to the last ${moved.span} days`;
+    }
+
+    function renderResearchAnswer(question, result) {
+        setResultsEmpty(true);
+        document.getElementById('resultsEmpty').hidden = true;
+        const sampleQuery = sampleSuggestion(question);
+        const preview = document.getElementById('comparisonPreview');
+        preview.hidden = false;
+        const sources = new Map(result.sources.map(source => [source.id, source]));
+        const providers = [...new Set([...result.findings, ...result.recommendations]
+            .flatMap(item => item.citations.map(id => sources.get(id)?.provider)).filter(Boolean))];
+        const usage = result.marketShare;
+        const sortedUsage = usage?.complete ? [...usage.rows].sort((a, b) => b.share - a.share) : [];
+        const usageLead = sortedUsage.length > 1 ? sortedUsage[0].share - sortedUsage[1].share : 0;
+        const usageComparison = usage ? `
+            <h3>${esc(usage.title)}</h3>
+            <p>${esc(usage.regionLabel)} · ${esc(usage.month)} · ${usage.device === 'all' ? 'All devices' : esc(usage.device)}</p>
+            ${usageLead > 0 ? `<p><strong>${esc(sortedUsage[0].name)}</strong> leads the compared entries by
+                ${usageLead.toFixed(2)} percentage points.</p>` : ''}
+            <ul class="research-chart" aria-label="${esc(usage.title)}">${usage.rows.map(row => `<li>
+                ${esc(row.name)} · ${row.share === null ? 'No reported figure' : `${row.share.toFixed(2)}%`}
+                ${row.share === null ? '' : researchBar(row.share, 100)}
+            </li>`).join('')}</ul>
+            <p>Shares measure web usage in the Statcounter sample.
+                <a href="${esc(usage.sourceUrl)}">Statcounter Global Stats CSV</a> ·
+                <a href="https://gs.statcounter.com/faq">Methodology and license</a></p>` : '';
+        const attention = result.attention;
+        const viewTotals = (attention?.rows || []).filter(row => row.status === 'complete')
+            .map(row => row.views).sort((a, b) => b - a);
+        const topViews = viewTotals[0] || 0;
+        const nextViews = viewTotals[1];
+        const attentionComparison = attention ? `
+            <h3>English Wikipedia article views</h3>
+            ${attention.contextual ? '<p>Context chart for this comparison: reader attention on English Wikipedia, not sales or customer sentiment.</p>' : ''}
+            <p>Source: Wikimedia Analytics · Total daily article views · ${esc(attention.start)} to ${esc(attention.end)} UTC · All devices · Wikimedia user traffic</p>
+            ${attention.leader && nextViews !== undefined
+                ? `<p><strong>${esc(attention.leader)}</strong> led by ${(topViews - nextViews).toLocaleString()} article views over the next article.</p>`
+                : !attention.complete ? '<p>Coverage is incomplete. The chart shows available totals.</p>'
+                    : viewTotals.length > 1 ? '<p>The highest view counts are tied.</p>' : ''}
+            <ul class="research-chart" aria-label="English Wikipedia article views">${attention.rows.map(row => `<li>
+                ${row.articleUrl ? `<a href="${esc(row.articleUrl)}">${esc(row.title)}</a>` : esc(row.requestedTitle)}
+                · ${row.status === 'complete' ? `${row.views.toLocaleString()} views · <a href="${esc(row.url)}">Daily counts</a>`
+                    : row.status === 'unresolved' ? 'No distinct article confirmed' : 'Daily counts incomplete'}
+                ${row.status === 'complete' ? researchBar(row.views, Math.max(1, topViews)) : ''}
+            </li>`).join('')}</ul>
+            <p>Article views measure activity on English Wikipedia.</p>` : '';
+        const list = items => items.map(item => `<li>${esc(item.text)} ${item.citations.map(id => {
+            const source = sources.get(id);
+            return `<a href="${esc(source.url)}">${esc(source.title)}</a>`;
+        }).join(' · ')}
+            ${item.quotes?.length ? `<details>
+                <summary>Supporting excerpts</summary>
+                <ul>${item.quotes.map(({ id, quote }) => `<li><q>${esc(quote)}</q> · ${esc(sources.get(id).title)}</li>`).join('')}</ul>
+            </details>` : ''}
+        </li>`).join('');
+        const measure = attention?.rows.some(row => row.status === 'complete') ? {
+            additive: true,
+            rows: attention.rows.filter(row => row.status === 'complete')
+                .map(row => ({ name: row.title, value: row.views, label: row.views.toLocaleString() + ' views' })),
+            headline: trendHeadline(result, attention) || (attention.leader ? `${attention.leader}’s article drew the most reader attention`
+                : !attention.complete ? 'Article view coverage is incomplete' : 'Article views are tied'),
+            where: `${attention.contextual ? 'Context for this matchup · ' : ''}English Wikipedia · ${attention.start} to ${attention.end} UTC · reader attention, not sales or sentiment`,
+            foot: 'Wikimedia Analytics · total daily article views',
+            shareLabel: 'of combined article views'
+        } : usage?.rows.some(row => row.share !== null) ? {
+            additive: false,
+            rows: usage.rows.filter(row => row.share !== null)
+                .map(row => ({ name: row.name, value: row.share, max: 100, label: row.share.toFixed(2) + '%' })),
+            headline: usageLead > 0 ? `${sortedUsage[0].name} leads ${usage.title.toLowerCase()}` : usage.title,
+            where: `${usage.regionLabel} · ${usage.month} · ${usage.device === 'all' ? 'All devices' : usage.device}`,
+            foot: 'Statcounter Global Stats · share of web usage'
+        } : null;
+        const measuredTotal = measure ? measure.rows.reduce((sum, row) => sum + row.value, 0) : 0;
+        const measuredMax = measure ? Math.max(...measure.rows.map(row => row.max || row.value), 1) : 1;
+        const colorAt = index => PALETTE[index % PALETTE.length];
+        const percentOf = row => measure.additive
+            ? Math.round(row.value / (measuredTotal || 1) * 100) : Math.round(row.value / measuredMax * 100);
+        const gap = result.chart?.type === 'gap' ? result.chart : null;
+        const headline = result.subjectiveTerm ? `No source can name a winner on “${result.subjectiveTerm}”`
+            : measure ? measure.headline
+                : gap ? `No connected source measures ${gap.metric}`
+                    : result.findings.length ? `${result.findings.length} verified ${result.findings.length === 1 ? 'finding' : 'findings'}${providers.length ? ` from ${providers.join(' and ')}` : ''}`
+                        : 'No measured answer for this question';
+        /* A daily series drawn as a line, only when code chose a line for a trend question. */
+        const trendRows = result.chart?.type === 'line' ? (attention?.rows || []).filter(row => row.status === 'complete' && row.daily) : [];
+        const trend = trendRows.length ? chartMath().linePoints(trendRows.map(row => row.daily)) : null;
+        const trendCard = trend ? `
+            <section class="viz-card col-12 research-trend">
+                <div class="viz-top"><div>
+                    <h3>Daily English Wikipedia article views</h3>
+                    <p>${esc(attention.start)} to ${esc(attention.end)} UTC · ${esc(result.chart.unit)} per day · Wikimedia Analytics</p>
+                </div></div>
+                <div class="viz-canvas">
+                    <svg viewBox="0 0 600 220" width="100%" role="img" aria-label="Daily article views from ${esc(attention.start)} to ${esc(attention.end)}">
+                        ${trend.ticks.map(tick => `<line x1="28" x2="572" y1="${tick.y}" y2="${tick.y}" stroke="var(--line)"/>
+                            <text x="30" y="${tick.y - 3}" font-size="10" fill="var(--muted)">${tick.value.toLocaleString()}</text>`).join('')}
+                        ${trend.lines.map((points, index) => `<polyline points="${points}" fill="none" stroke="${colorAt(index).hex}" stroke-width="2.5" stroke-linejoin="round">
+                            <title>${esc(trendRows[index].title)}</title></polyline>`).join('')}
+                        <text x="28" y="216" font-size="10" fill="var(--muted)">${esc(attention.start)}</text>
+                        <text x="572" y="216" font-size="10" fill="var(--muted)" text-anchor="end">${esc(attention.end)}</text>
+                    </svg>
+                    <div class="legend-items">${trendRows.map((row, index) => `<span class="l-chip"><span class="l-dot" style="background:${colorAt(index).hex}"></span>${esc(row.title)}</span>`).join('')}</div>
+                </div>
+                <ul class="research-chart">${trendRows.filter(row => Number.isFinite(row.changePct)).map(row => `<li>
+                    ${esc(row.title)} · first ${row.span} days ${row.firstWeek.toLocaleString()} views · last ${row.span} days ${row.lastWeek.toLocaleString()} views ·
+                    <strong>${row.changePct > 0 ? '+' : ''}${row.changePct}%</strong></li>`).join('')}</ul>
+                ${result.chart.missing?.length ? `<p class="concise-badge">No complete daily series for ${esc(result.chart.missing.join(', '))}.</p>` : ''}
+            </section>` : '';
+        const gapCard = gap ? `
+            <section class="viz-card col-12 research-gap">
+                <div class="viz-top"><div>
+                    <h3>Metric not available: ${esc(gap.metric)}</h3>
+                    <p>${esc(gap.note)}</p>
+                </div></div>
+                <p class="concise-badge"><b class="k-tag">Checked</b> ${esc(gap.checked)}.</p>
+            </section>` : '';
+        const legend = measure ? `<div class="legend-strip"><div class="legend-items">${measure.rows.map((row, index) => `
+            <div class="l-chip">
+                <span class="l-dot" style="background:${colorAt(index).hex}"></span>
+                <span>${esc(row.name)}</span>
+                <small>${esc(row.label)}${measure.additive ? ` &bull; ${percentOf(row)}% ${measure.shareLabel}` : ''}</small>
+            </div>`).join('')}</div></div>` : '';
+        const rails = measure ? `<div class="verdict-rails">${measure.rows.map((row, index) => `
+            <div class="verdict-rail">
+                <div class="verdict-rail-head">
+                    <span style="color:${colorAt(index).text}">${esc(row.name)}</span>
+                    <span>${measure.additive ? percentOf(row) + '%' : esc(row.label.split(' · ')[0])}</span>
+                </div>
+                <div class="verdict-rail-track">
+                    <span class="verdict-rail-fill" style="width:${percentOf(row)}%; background:${colorAt(index).hex}"></span>
+                </div>
+            </div>`).join('')}</div>` : '';
+        const ring = 2 * Math.PI * 44;
+        const donutLeader = measure?.additive && measure.rows.length > 1
+            ? measure.rows.reduce((best, row) => row.value > best.value ? row : best) : null;
+        let ringOffset = 0;
+        const donut = donutLeader ? `
+            <section class="viz-card col-5">
+                <div class="viz-top"><div>
+                    <h3>Share of combined attention</h3>
+                    <p>Each article’s views as a share of all compared views</p>
+                </div></div>
+                <div class="viz-canvas"><div class="sov-split">
+                    <svg viewBox="0 0 120 120" width="128" height="128" role="img" aria-label="Share of combined article views">
+                        <g transform="rotate(-90 60 60)">${measure.rows.map((row, index) => {
+                            const length = row.value / (measuredTotal || 1) * ring;
+                            const circle = `<circle cx="60" cy="60" r="44" fill="none" stroke="${colorAt(index).hex}" stroke-width="16"
+                                stroke-dasharray="${length} ${ring}" stroke-dashoffset="${-ringOffset}"><title>${esc(row.name)}: ${percentOf(row)}%</title></circle>`;
+                            ringOffset += length;
+                            return circle;
+                        }).join('')}</g>
+                        <text x="60" y="60" dominant-baseline="middle" text-anchor="middle" font-size="16" font-weight="800" fill="var(--ink)">${percentOf(donutLeader)}%</text>
+                    </svg>
+                    <div class="plat-stack-list">${measure.rows.map((row, index) => `
+                        <div class="drv-line"><span class="l-dot" style="background:${colorAt(index).hex}"></span>
+                            <span class="drv-name">${esc(row.name)}</span><span class="drv-val">${percentOf(row)}%</span></div>`).join('')}</div>
+                </div></div>
+                <div class="concise-badge"><b class="k-tag">Most read</b> ${esc(donutLeader.name)} takes ${percentOf(donutLeader)}% of the combined views.</div>
+            </section>` : '';
+        const chartBlock = attentionComparison || usageComparison;
+        const chartCard = chartBlock ? `
+            <section class="viz-card ${donut ? 'col-7' : 'col-12'} research-measure">
+                <div class="viz-canvas">${usageComparison}${attentionComparison}</div>
+                <div class="concise-badge"><b class="k-tag">Measured</b> Values come straight from the linked source. Nothing is estimated.</div>
+            </section>` : '';
+        /* The gap card already says which metric is missing and what was checked. */
+        const notice = [result.marketNotice, result.notice].filter(Boolean)
+            .filter(text => !(result.chart?.type === 'gap' && /^No connected source measures /.test(text)));
+        const citedLinks = result.sources.map(source => `<a href="${esc(source.url)}">${esc(source.title)}</a>`).join(' · ');
+        const sourcesCard = result.findings.length || result.recommendations.length || result.overviewSources?.length ? `
+            <section class="viz-card col-12 research-findings">
+                <div class="viz-top"><div>
+                    <h3>Cited findings</h3>
+                    <p>${providers.length ? `Evidence from ${esc(providers.join(' and '))}. ` : ''}Each claim links to the passage that supports it.</p>
+                </div></div>
+                ${providers.includes('Hacker News') ? '<p>Hacker News comments reflect individual experiences in the retrieved sample.</p>' : ''}
+                ${result.findings.length ? `<ul>${list(result.findings)}</ul>` : ''}
+                ${result.overviewSources?.length ? `<details>
+                    <summary>Background on the compared entities</summary>
+                    <ul>${result.overviewSources.map(source => `<li><a href="${esc(source.url)}">${esc(source.title)}</a>
+                        ${source.excerpt ? ` <q>${esc(source.excerpt)}</q>` : ''}
+                    </li>`).join('')}</ul>
+                </details>` : ''}
+                ${result.recommendations.length ? `<h3>Recommendations</h3><ul>${list(result.recommendations)}</ul>` : ''}
+            </section>` : '';
+        preview.innerHTML = `
+            <div class="res-header">
+                <div>
+                    <button type="button" class="back-pill" onclick="startNewComparison()">&larr; New chat</button>
+                    <h1>${esc(question)}</h1>
+                </div>
+                ${sampleComparisonButton(sampleQuery, 'back-pill')}
+            </div>
+            <article class="research-dashboard comparison-preview-card">
+                ${legend}
+                <section class="verdict-card">
+                    <div class="verdict-top">
+                        <h2 id="researchAnswerTitle" class="verdict-tag" tabindex="-1">Research answer · The short answer</h2>
+                    </div>
+                    ${result.savedAt ? `<p class="verdict-where">Saved ${esc(new Date(result.savedAt).toLocaleString())}</p>` : ''}
+                    <h3 class="verdict-line">${esc(headline)}</h3>
+                    ${measure ? `<p class="verdict-where">${esc(measure.where)}</p>` : ''}
+                    ${rails}
+                    ${result.status === 'partial'
+                        ? '<p class="verdict-where">Evidence is limited. Some sources or claims could not be verified.</p>' : ''}
+                    ${notice.map(text => `<p class="concise-badge" role="status">${esc(text)}</p>`).join('')}
+                    ${!measure && !result.findings.length && !notice.length
+                        ? '<p class="verdict-where">The search did not find enough evidence to answer this question.</p>' : ''}
+                    <div class="verdict-foot"><div class="verdict-source">
+                        ${measure ? `<span>${esc(measure.foot)}</span>` : citedLinks ? `<span>Sources: ${citedLinks}</span>` : ''}
+                        ${result.models?.length ? `<span>Written by ${esc(result.models.join(' and '))}</span>` : ''}
+                        ${measure ? '<span class="demo-badge measured-badge" title="Measured from the linked public source, not sample data">Measured data</span>' : ''}
+                    </div></div>
+                </section>
+                ${trendCard || gapCard ? `<div class="trinity-grid">${trendCard}${gapCard}</div>` : ''}
+                ${donut || chartCard ? `<div class="trinity-grid">${donut}${chartCard}</div>` : ''}
+                ${sourcesCard ? `<div class="trinity-grid">${sourcesCard}</div>` : ''}
+            </article>`;
+        switchView('results');
+        document.getElementById('researchAnswerTitle').focus();
+    }
+
     function renderVisualResults() {
         const list = state.activeProfiles;
         if (!list || list.length < 2) return;
@@ -498,14 +750,25 @@
             e.weightedEngage = Math.round(e.mentions * e.avgLikes * (0.09 + (e.commentRatio / 100) * 0.11));
         });
 
-        const totMentions = list.reduce((s, e) => s + e.mentions, 0);
-        document.getElementById('resMatchupTitle').textContent = list.map(e => e.name).join(' vs ');
+        /* Same share table as the donut and the verdict card, so one metric reads
+           the same in all three places. */
+        const mentionShares = window.WSTDomain.rankShares(list).shares;
+        const title = list.map(e => e.name).join(' vs ');
+        document.getElementById('resMatchupTitle').textContent = title;
+        const crumb = window.WSTDomain.crumbLabel(title);
+        const crumbEl = document.getElementById('resCrumbCurrent');
+        crumbEl.textContent = crumb.text;
+        crumbEl.title = crumb.full;
         document.getElementById('resEntityBadge').textContent = `${list[0].type === 'product' ? 'Products (product vs product)' : 'Brands (brand vs brand)'} • ${list.length} compared • last 30 days`;
-        document.getElementById('resLegendItems').innerHTML = list.map(e => `
+        const generated = list.filter(e => e.generated).map(e => e.name);
+        document.getElementById('resSampleNote').innerHTML = `<span class="demo-badge">Sample data</span>
+            Illustrative values for quick lookups and repeatable demos. Not measured from live posts.${generated.length
+                ? ` ${esc(generated.join(', '))} ${generated.length === 1 ? 'has' : 'have'} no sample record, so ${generated.length === 1 ? 'its values are' : 'their values are'} generated from the name.` : ''}`;
+        document.getElementById('resLegendItems').innerHTML = mentionShares.map(({ e, pct }) => `
             <div class="l-chip">
                 <span class="l-dot" style="background:${e.color.hex}"></span>
                 <span>${esc(e.name)}</span>
-                <small>${e.mentions.toLocaleString()} posts &bull; ${Math.round(e.mentions / totMentions * 100)}% of the talk</small>
+                <small>${e.mentions.toLocaleString()} posts &bull; ${pct}% of the talk</small>
             </div>
         `).join('');
 
@@ -558,58 +821,70 @@
         state.explainEvidence = evidence || [];
     }
 
-    /* ===== VERDICT: one plain answer built from the same numbers the charts use ===== */
+    /* ===== VERDICT: the short answer, from templates filled with the same
+       numbers the charts use (js/domain/short-answer.js) ===== */
+    const SA_ICONS = {
+        eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'
+    };
+    const saIcon = name => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SA_ICONS[name]}</svg>`;
+
     function buildVerdict() {
         const list = state.activeProfiles;
         if (!list || list.length < 2) return;
+        // The sample dashboard only ever shows sample data (see resSampleNote).
+        const a = window.WSTDomain.shortAnswer.shortAnswer(list, { sample: true, window: '30 days' });
+        const parts = line => line.map(p => p.index !== undefined
+            ? `<span style="color:${list[p.index].color.text}">${esc(p.text)}</span>`
+            : esc(p.text)).join('');
 
-        const data = window.WST.domain.summarise(list);
-        document.getElementById('verdictLine').textContent = data.sentence;
-        const where = document.getElementById('verdictWhere');
-        if (where) where.textContent = data.where || '';
-        renderVerdictShares(data.ranked);
-
-        document.getElementById('verdictFresh').textContent =
-            `${data.total.toLocaleString()} public posts, last 30 days`;
+        document.getElementById('saDot').style.background = list[a.leader].color.hex;
+        document.getElementById('verdictLine').textContent = a.headline;
+        document.getElementById('saSub').textContent = a.subline;
+        const colors = list.map(e => e.color.hex);
+        document.getElementById('saReasons').innerHTML = a.reasons.map((r, k) => `
+            <li class="sa-reason" style="--i:${k}" aria-label="${esc(r.aria)}">
+                <div class="sa-reason-top" aria-hidden="true"><b>${esc(r.title)}</b>
+                    <i class="sa-dot" style="background:${window.WSTDomain.shortAnswer.reasonDot(r, colors) || 'var(--muted)'}"></i></div>
+                <div class="sa-nums" aria-hidden="true">${r.lines.map(l => `<p>${l.map(p => esc(p.text)).join('')}</p>`).join('')}</div>
+            </li>`).join('');
+        const watch = document.getElementById('saWatch');
+        watch.hidden = !a.watching;
+        if (a.watching) watch.innerHTML = `${saIcon('eye')}<span><b>Worth watching:</b> ${esc(a.watching.text)} <small>${parts(a.watching.numbers)}</small></span>`;
+        document.getElementById('verdictFresh').textContent = a.footer;
+        document.getElementById('saPill').hidden = !a.sample;
     }
 
-    /* Two entities keep one clean bar. Three or more get a bar each, so
-       nobody is left out of the answer. */
-    function renderVerdictShares(ranked) {
-        const split = document.getElementById('verdictSplit');
-        const rails = document.getElementById('verdictRails');
-        const barA = document.getElementById('verdictBarA');
-        if (!split || !rails || !barA) return;
+    const chartMath = () => window.WSTDomain.chartMath;
+    const CHART_WINDOWS = DATA_SOURCE.windows || {
+        sov: 'the last 30 days',
+        velocity: { current: 'Last 24 Hours', previous: 'Previous 24 Hours' }
+    };
+    const SOV_CHANNELS = [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['facebook', 'Facebook']];
 
-        if (ranked.length <= 2) {
-            split.hidden = false;
-            rails.hidden = true;
-            rails.innerHTML = '';
-            barA.style.width = `${ranked[0].pct}%`;
-            barA.style.background = ranked[0].e.color.hex;
-            return;
-        }
+    const legendItems = items => items
+        .map(([color, name]) => `<span class="l-item"><i class="l-dot" style="background:${color.hex}"></i><span>${esc(name)}</span></span>`)
+        .join('');
 
-        split.hidden = true;
-        rails.hidden = false;
-        rails.innerHTML = ranked.map(r => `
-            <div class="verdict-rail">
-                <div class="verdict-rail-head">
-                    <span style="color:${r.e.color.text}">${r.e.name}</span>
-                    <span>${r.pct}%</span>
-                </div>
-                <div class="verdict-rail-track">
-                    <span class="verdict-rail-fill" style="width:${r.pct}%; background:${r.e.color.hex}"></span>
-                </div>
-            </div>
-        `).join('');
-    }
-
+    /* The first name typed stays the focal brand, ahead or behind, and every rival
+       is merged into the second ring. All shares come from one table, so the ring,
+       the rival bars and the verdict card cannot disagree on the same metric. */
     function drawSovVisual() {
+        const M = chartMath();
         const list = state.activeProfiles;
         const isEng = state.sovMode === 'engagement';
-        const val = e => isEng ? e.weightedEngage : e.mentions;
-        const tot = list.reduce((s, e) => s + val(e), 0) || 1;
+        const valueOf = e => isEng ? e.weightedEngage : e.mentions;
+        const unit = isEng ? 'reactions' : 'posts';
+        const table = window.WSTDomain.rankShares(list, valueOf);
+        const pctOf = e => (table.shares.find(s => s.e === e) || { pct: 0 }).pct;
+        const { brand, rivals, rows, overall } = M.shareOfVoice(list, valueOf, SOV_CHANNELS, pctOf);
+        const colors = [brand.color, PALETTE[1]];
+        const rivalLabel = rivals.length === 1 ? rivals[0].name : `Competitors (${rivals.map(e => e.name).join(', ')})`;
+        const names = [brand.name, rivalLabel];
+
+        document.getElementById('sovLegend').innerHTML = legendItems([[colors[0], brand.name], [colors[1], rivalLabel]]);
+        document.getElementById('sovSubLine').textContent = isEng
+            ? `Share of estimated reactions in ${CHART_WINDOWS.sov} (posts × average likes, weighted by comments), and each app's own split`
+            : `Share of sample posts in ${CHART_WINDOWS.sov}, and each app's own split`;
 
         const r = 44, c = 2 * Math.PI * r;
         const donutBox = document.getElementById('sovDonutBox');
@@ -621,154 +896,235 @@
                     <g transform="rotate(-90 60 60)" id="sovRingsGroup">
                         <circle id="sovRing0" cx="60" cy="60" r="${r}" fill="none" stroke="var(--c0)" stroke-width="16"/>
                         <circle id="sovRing1" cx="60" cy="60" r="${r}" fill="none" stroke="var(--c1)" stroke-width="16"/>
-                        <circle id="sovRing2" cx="60" cy="60" r="${r}" fill="none" stroke="var(--c2)" stroke-width="16"/>
                     </g>
-                    <text id="sovCenterPct" x="60" y="57" text-anchor="middle" font-size="16" font-weight="800" fill="var(--ink)">50%</text>
-                    <text id="sovCenterName" x="60" y="73" text-anchor="middle" font-size="12" font-weight="700" fill="var(--muted)">Brand</text>
+                    <text id="sovCenterPct" x="60" y="60" dominant-baseline="middle" text-anchor="middle" font-size="16" font-weight="800" fill="var(--ink)">50%</text>
                 </svg>
+                <div class="sov-donut-cap"><strong id="sovDonutName"></strong><div id="sovDonutCap"></div></div>
             `;
         }
 
-        const win = [...list].sort((a, b) => val(b) - val(a))[0];
-        const winIdx = list.indexOf(win);
-        const winPctTarget = Math.round(val(win) / tot * 100);
-        document.getElementById('sovCenterName').textContent = win.name;
+        document.getElementById('sovDonutName').textContent = brand.name;
+        document.getElementById('sovDonutCap').textContent =
+            `${M.formatCompact(overall.brandCount)} / ${M.formatCompact(overall.total)} ${unit}`;
 
         const updateDonutDOM = () => {
             let off = 0;
-            for (let i = 0; i < ANIMATED_CHARTS; i++) {
+            for (let i = 0; i < 2; i++) {
                 const ring = document.getElementById('sovRing' + i);
-                const e = list[i];
                 const sharePct = Math.max(0, chartSprings.sovShares[i].value);
                 const len = (sharePct / 100) * c;
-                if (!e || sharePct <= 0.1) {
-                    ring.setAttribute('stroke-dasharray', `0 ${c}`);
-                } else {
-                    ring.setAttribute('stroke', e.color.hex);
-                    ring.setAttribute('stroke-dasharray', `${len} ${c}`);
-                    ring.setAttribute('stroke-dashoffset', String(-off));
-                    ring.onmousemove = ev => showTip(ev, `${e.name}: ${Math.round(sharePct)}% Share`);
-                    ring.onmouseleave = hideTip;
-                    off += len;
-                }
+                ring.setAttribute('stroke', colors[i].hex);
+                ring.setAttribute('stroke-dasharray', sharePct <= 0.1 ? `0 ${c}` : `${len} ${c}`);
+                ring.setAttribute('stroke-dashoffset', String(-off));
+                ring.onmousemove = ev => showTip(ev, `${names[i]}: ${Math.round(sharePct)}% share`);
+                ring.onmouseleave = hideTip;
+                off += len;
             }
-            const leadVal = Math.round(chartSprings.sovShares[winIdx] ? chartSprings.sovShares[winIdx].value : winPctTarget);
-            document.getElementById('sovCenterPct').textContent = `${leadVal}%`;
+            document.getElementById('sovCenterPct').textContent = `${Math.round(chartSprings.sovShares[0].value)}%`;
         };
 
-        for (let i = 0; i < ANIMATED_CHARTS; i++) {
-            const targetPct = list[i] ? (val(list[i]) / tot) * 100 : 0;
-            chartSprings.sovShares[i].animateTo(targetPct, {
-                damping: 0.92,
-                response: 0.36,
-                onUpdate: updateDonutDOM
-            });
-        }
+        [overall.brand, overall.competitor].forEach((target, i) => {
+            chartSprings.sovShares[i].animateTo(target, { damping: 0.92, response: 0.36, onUpdate: updateDonutDOM });
+        });
 
-        renderExtraCompareBars();
+        renderExtraCompareBars(table, unit);
 
-        // Platform Split Bars with Spring Width Interpolation
-        const plats = [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['facebook', 'Facebook']];
+        // Channel bars: brand vs competitors, with spring width interpolation
         const platBox = document.getElementById('sovPlatBarsBox');
-        const segs = Math.max(3, list.length);
-        if (platBox.querySelector('.p-track') && platBox.dataset.segs !== String(segs)) {
-            platBox.innerHTML = '';
-        }
         if (!platBox.querySelector('.p-track')) {
-            platBox.dataset.segs = String(segs);
             chartSprings.platShares = {};
-            plats.forEach(([pk]) => {
-                chartSprings.platShares[pk] = Array.from({ length: segs }, () => new SpringValue(0));
+            SOV_CHANNELS.forEach(([pk]) => {
+                chartSprings.platShares[pk] = [new SpringValue(0), new SpringValue(0)];
             });
-            platBox.innerHTML = plats.map(([pk, pl]) => `
+            platBox.innerHTML = SOV_CHANNELS.map(([pk]) => `
                 <div>
-                    <div class="p-row-lbl"><span>${pl}</span></div>
+                    <div class="p-row-lbl"><span id="platLbl_${pk}"></span></div>
                     <div class="p-track" id="platTrack_${pk}">
-                        ${Array.from({ length: segs }, (_, i) => `<div class="p-seg" id="platSeg_${pk}_${i}" style="background:var(--c${Math.min(i, 2)})"></div>`).join('')}
+                        <div class="p-seg" id="platSeg_${pk}_0"></div>
+                        <div class="p-seg" id="platSeg_${pk}_1"></div>
                     </div>
                 </div>
             `).join('');
         }
 
-        plats.forEach(([pk]) => {
-            const ptot = list.reduce((s, e) => s + val(e) * (e.platforms[pk] / 100), 0) || 1;
-            for (let i = 0; i < segs; i++) {
-                const targetSh = list[i] ? ((val(list[i]) * (list[i].platforms[pk] / 100)) / ptot) * 100 : 0;
-                const segEl = document.getElementById(`platSeg_${pk}_${i}`);
-                if (!segEl) continue;
-                chartSprings.platShares[pk][i].animateTo(targetSh, {
+        rows.forEach(row => {
+            document.getElementById(`platLbl_${row.key}`).innerHTML =
+                `${row.label} <small>(${M.formatCompact(row.total)} ${unit})</small>`;
+            [row.brand, row.competitor].forEach((target, i) => {
+                const segEl = document.getElementById(`platSeg_${row.key}_${i}`);
+                segEl.style.background = colors[i].hex;
+                chartSprings.platShares[row.key][i].animateTo(target, {
                     damping: 0.94,
                     response: 0.36,
                     onUpdate: v => {
                         const clamped = Math.max(0, v);
                         segEl.style.width = `${clamped}%`;
-                        segEl.textContent = clamped >= 18 ? `${Math.round(clamped)}%` : '';
+                        segEl.textContent = M.segmentLabel(clamped);
                     }
                 });
-            }
+            });
         });
 
+        /* The focal brand is whoever was named first, so it may well be behind.
+           The leader comes off the same table as the ring, so this banner and the
+           verdict card can never name different brands. */
+        const ahead = rivals.every(e => valueOf(brand) >= valueOf(e));
+        const tied = ahead && rivals.some(e => valueOf(brand) === valueOf(e));
+        const leader = table.ranked[0];
+        /* A positive share needs counted positive / neutral / negative posts; the
+           sample data has only a net score, so the banner shows that instead. */
+        const pos = M.positivePct(brand);
+        const detail = pos != null
+            ? `${pos}% positive sentiment`
+            : `net sentiment ${M.signed(M.netSentiment(brand))} on -100 to +100`;
+        const tag = ahead ? (tied ? 'Level on share of voice' : 'Most talked about') : 'Share of voice';
+        const behind = ahead ? '' : `, behind <strong>${esc(leader.e.name)}</strong> on <strong>${leader.pct}%</strong>`;
         document.getElementById('sovTakeawayLine').innerHTML = `
-            <b class="k-tag">Most talked about</b>
-            <span><strong>${win.name}</strong> takes <strong>${winPctTarget}%</strong> of all talk in the last 30 days (${isEng ? 'counting reactions' : 'counting posts'}).</span>
+            <b class="k-tag">${tag}</b>
+            <span><strong>${esc(brand.name)}</strong> takes <strong>${overall.brand}%</strong> of all ${isEng ? 'engagement' : 'talk'} in ${CHART_WINDOWS.sov} (${M.formatCompact(overall.brandCount)} ${unit} &bull; ${detail})${behind}.</span>
         `;
     }
 
-    /* Bars for entities 4 and 5, which the 3-ring donut cannot show. */
-    function renderExtraCompareBars() {
+    /* Every rival the second ring merged, listed on its own. The percentages are
+       the ring's own table rows, so the rivals here add up to its slice exactly. */
+    function renderExtraCompareBars(table, unit) {
         const box = document.getElementById('extraCompareBars');
         if (!box) return;
-        const list = state.activeProfiles;
-        const rest = list.slice(ANIMATED_CHARTS);
-        if (!rest.length) { box.hidden = true; box.innerHTML = ''; return; }
-
-        const val = e => state.sovMode === 'engagement' ? e.weightedEngage : e.mentions;
-        const tot = list.reduce((s, e) => s + val(e), 0) || 1;
+        const rivals = table.shares.slice(1);
+        // One rival is already the whole competitor side of Share of Voice; list rivals only when there are several.
+        if (rivals.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
 
         box.hidden = false;
         box.innerHTML = `
             <div class="xb-head">
                 <strong style="font-size:13px;">Also compared</strong>
-                <span class="xb-note">${state.sovMode === 'engagement' ? 'share of reactions' : 'share of posts'}</span>
+                <span class="xb-note">each rival's share of all ${unit}</span>
             </div>
-            ${rest.map(e => {
-                const pct = Math.round((val(e) / tot) * 100);
-                return `
+            ${rivals.map(({ e, pct }) => `
                 <div>
                     <div class="xb-head">
-                        <span class="xb-name" style="color:${e.color.text}">${e.name}</span>
+                        <span class="xb-name" style="color:${e.color.text}">${esc(e.name)}</span>
                         <span class="xb-pct">${pct}%</span>
                     </div>
                     <div class="xb-track"><div class="xb-fill" style="width:${pct}%; background:${e.color.hex}"></div></div>
-                </div>`;
-            }).join('')}
+                </div>`).join('')}
         `;
     }
 
+    /* Sentiment vs Velocity: X is net sentiment on a fixed -100..+100, Y is the
+       sample velocity score on a fixed 0..100. Neither axis is a measured
+       percentage, so neither is drawn as one. */
+    /* W narrows on phones so 11px chart text stays readable once scaled down. */
+    const SCATTER = { W: 600, H: 362, L: 70, R: 18, T: 34, B: 77 };
+    const BUBBLE_MAX_R = 30;
+    const PILL_H = 22;
+    let scatterPlot = null;
+
+    /* Text width for SVG; a hidden section measures 0, so estimate from length. */
+    function svgTextWidth(el, fontSize) {
+        let w = 0;
+        try { w = el.getComputedTextLength(); } catch (_) { w = 0; }
+        return w || el.textContent.length * fontSize * 0.58;
+    }
+
+    function renderScatterNode(i) {
+        const M = chartMath();
+        const e = state.activeProfiles[i];
+        const g = document.getElementById(`scatterNode_${i}`);
+        if (!g) return;
+        if (!e || i >= ANIMATED_CHARTS || !scatterPlot) { g.style.display = 'none'; return; }
+        g.style.display = 'block';
+
+        const ns = chartSprings.scatterNodes[i];
+        const anchorX = ns.cx.value, anchorY = ns.cy.value;
+        const r = Math.max(0, ns.r.value);
+        const inset = r + 2;
+        const { x, y, w, h } = scatterPlot;
+        const px = Math.max(x + inset, Math.min(x + w - inset, anchorX + ns.pullX.value));
+        const py = Math.max(y + inset, Math.min(y + h - inset, anchorY + ns.pullY.value));
+
+        const cEl = document.getElementById(`scatterCircle_${i}`);
+        cEl.setAttribute('cx', px.toFixed(2));
+        cEl.setAttribute('cy', py.toFixed(2));
+        cEl.setAttribute('r', r.toFixed(2));
+        cEl.setAttribute('fill', e.color.hex);
+
+        const tEl = document.getElementById(`scatterLabel_${i}`);
+        const rect = document.getElementById(`scatterPill_${i}`);
+        const text = M.calloutText(e);
+        if (tEl.textContent !== text) {
+            tEl.textContent = text;
+            tEl.removeAttribute('textLength');
+            const width = svgTextWidth(tEl, 11);
+            const maxWidth = SCATTER.W - 20;
+            if (width > maxWidth) tEl.setAttribute('textLength', maxWidth);
+            tEl.dataset.w = String(Math.min(width, maxWidth));
+        }
+        const pillW = Number(tEl.dataset.w) + 16;
+
+        // Beside the bubble by default; near an edge the pill flips inward.
+        const a = M.calloutAnchor(px, py, scatterPlot);
+        let x0, y0;
+        if (a.vert === 'middle') {
+            x0 = a.side === 'right' ? px + r + 6 : px - r - 6 - pillW;
+            y0 = py - PILL_H / 2;
+        } else {
+            x0 = a.side === 'right' ? px - 12 : px + 12 - pillW;
+            y0 = a.vert === 'below' ? py + r + 6 : py - r - 6 - PILL_H;
+        }
+        x0 = Math.max(2, Math.min(SCATTER.W - pillW - 2, x0));
+        y0 = Math.max(2, Math.min(SCATTER.H - PILL_H - 2, y0));
+        rect.setAttribute('x', x0.toFixed(2));
+        rect.setAttribute('y', y0.toFixed(2));
+        rect.setAttribute('width', pillW.toFixed(2));
+        tEl.setAttribute('x', (x0 + 8).toFixed(2));
+        tEl.setAttribute('y', (y0 + 15).toFixed(2));
+
+        const tether = document.getElementById(`scatterTether_${i}`);
+        const dist = Math.hypot(px - anchorX, py - anchorY);
+        tether.setAttribute('x1', anchorX.toFixed(2));
+        tether.setAttribute('y1', anchorY.toFixed(2));
+        tether.setAttribute('x2', px.toFixed(2));
+        tether.setAttribute('y2', py.toFixed(2));
+        tether.setAttribute('opacity', dist > 1.5 ? '0.85' : '0');
+
+        g.setAttribute('aria-label', text);
+        // SVG has no z-index: re-append so the hovered callout draws above the other bubbles.
+        g.onpointerenter = g.onfocus = () => { if (g.nextSibling) g.parentNode.appendChild(g); };
+        // A tap keeps the callout open on touch screens, where there is no hover.
+        g.onclick = () => g.classList.toggle('show-callout');
+    }
+
     function drawSentimentScatter() {
+        const M = chartMath();
         const list = state.activeProfiles.slice(0, ANIMATED_CHARTS);
-        const W = 480, H = 210, L = 40, R = 20, T = 20, B = 30;
-        const pw = W - L - R, ph = H - T - B;
-        const x = s => L + (Math.max(10, Math.min(98, s)) / 100) * pw;
-        const y = v => T + (1 - (Math.max(40, Math.min(98, v)) - 40) / 60) * ph;
-        const maxM = Math.max(...list.map(e => e.mentions), 1);
+        SCATTER.W = isMobileLayout() ? 420 : 600;
+        SCATTER.L = isMobileLayout() ? 52 : 70;
+        const { W, H, L, R, T, B } = SCATTER;
+        const plot = { x: L, y: T, w: W - L - R, h: H - T - B };
+        const vels = list.map(M.velocityScore);
+        const dom = M.VELOCITY_SCALE;
+        const thr = M.median(vels);
+        const x = s => plot.x + ((s + 100) / 200) * plot.w;
+        const y = v => plot.y + (1 - (v - dom[0]) / (dom[1] - dom[0])) * plot.h;
+        scatterPlot = plot;
+
+        const vols = list.map(e => e.mentions);
+        const vMax = Math.max(...vols);
+        const radius = v => M.bubbleRadius(v, vMax, BUBBLE_MAX_R);
 
         const mapBox = document.getElementById('sentimentMapBox');
-        if (!mapBox.querySelector('svg')) {
+        if (mapBox.querySelector('svg')?.getAttribute('viewBox') !== `0 0 ${W} ${H}`) {
             mapBox.innerHTML = `
                 <svg id="scatterSvg" viewBox="0 0 ${W} ${H}" width="100%" height="100%">
-                    <rect x="${L}" y="${T}" width="${pw}" height="${ph}" rx="8" fill="var(--surface)"/>
-                    <line x1="${L + pw / 2}" y1="${T}" x2="${L + pw / 2}" y2="${T + ph}" stroke="var(--line)" stroke-dasharray="4 4"/>
-                    <line x1="${L}" y1="${T + ph / 2}" x2="${L + pw}" y2="${T + ph / 2}" stroke="var(--line)" stroke-dasharray="4 4"/>
-                    <text x="${L + 10}" y="${T + 16}" font-size="12" font-weight="700" fill="var(--muted)">TALKING A LOT, BUT MIXED</text>
-                    <text x="${L + pw - 10}" y="${T + 16}" text-anchor="end" font-size="12" font-weight="700" fill="var(--ok)">LEADER (LOVED AND GROWING)</text>
-                    <text x="${L + pw / 2}" y="${H - 6}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--muted)">How positive the talk is &rarr;</text>
+                    <g id="scatterAxes"></g>
                     <g id="scatterNodesLayer">
-                        ${[0, 1, 2].map(i => `
-                            <g class="scatter-node-group" id="scatterNode_${i}" data-idx="${i}">
+                        ${CHART_SLOTS.map(i => `
+                            <g class="scatter-node-group" id="scatterNode_${i}" data-idx="${i}" tabindex="0" role="img">
                                 <line id="scatterTether_${i}" x1="0" y1="0" x2="0" y2="0" stroke="var(--line-bright)" stroke-width="1.5" stroke-dasharray="3 3" opacity="0"/>
-                                <circle id="scatterCircle_${i}" cx="240" cy="100" r="0" fill="var(--c${i})" fill-opacity="0.90" stroke="var(--surface)" stroke-width="2.2"/>
-                                <text id="scatterLabel_${i}" x="240" y="104" text-anchor="middle" fill="#05130E" font-size="12" font-weight="800"></text>
+                                <circle id="scatterCircle_${i}" cx="${W / 2}" cy="${H / 2}" r="0" fill="var(--c${i})" fill-opacity="0.85" stroke="var(--surface)" stroke-width="2.2"/>
+                                <rect id="scatterPill_${i}" class="scatter-pill" x="0" y="0" width="0" height="${PILL_H}" rx="${PILL_H / 2}"/>
+                                <text id="scatterLabel_${i}" class="scatter-pill-text" x="0" y="0"></text>
                             </g>
                         `).join('')}
                     </g>
@@ -777,92 +1133,65 @@
             initScatterRubberBandDrag();
         }
 
-        const renderNodeIndex = (i) => {
-            const e = state.activeProfiles[i];
-            const g = document.getElementById(`scatterNode_${i}`);
-            const cEl = document.getElementById(`scatterCircle_${i}`);
-            const tEl = document.getElementById(`scatterLabel_${i}`);
-            const tether = document.getElementById(`scatterTether_${i}`);
-            const ns = chartSprings.scatterNodes[i];
+        const xTicks = [-100, -50, 0, 50, 100];
+        const yTicks = M.niceTicks(dom[0], dom[1]).filter(t => t >= dom[0] && t <= dom[1]);
+        const q = M.QUADRANTS;
+        const pills = [
+            [q.topLeft, plot.x + 8, plot.y - 26, 'start'],
+            [q.topRight, plot.x + plot.w - 8, plot.y - 26, 'end'],
+            [q.bottomLeft, plot.x + 8, plot.y + plot.h + 24, 'start'],
+            [q.bottomRight, plot.x + plot.w - 8, plot.y + plot.h + 24, 'end']
+        ];
+        const axisY = H - 12;
+        document.getElementById('scatterAxes').innerHTML = `
+            <rect x="${plot.x}" y="${plot.y}" width="${plot.w}" height="${plot.h}" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+            ${yTicks.map(t => `
+                <line x1="${plot.x}" y1="${y(t)}" x2="${plot.x + plot.w}" y2="${y(t)}" stroke="var(--line)" stroke-opacity="0.35"/>
+                <text x="${plot.x - 8}" y="${y(t) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${Math.round(t)}</text>`).join('')}
+            ${xTicks.map(t => `<text x="${x(t)}" y="${plot.y + plot.h + 16}" text-anchor="middle" font-size="11" fill="var(--muted)">${M.signed(t)}</text>`).join('')}
+            <line x1="${x(0)}" y1="${plot.y}" x2="${x(0)}" y2="${plot.y + plot.h}" stroke="var(--line-bright)" stroke-dasharray="4 4"/>
+            <line x1="${plot.x}" y1="${y(thr)}" x2="${plot.x + plot.w}" y2="${y(thr)}" stroke="var(--line-bright)" stroke-dasharray="4 4"/>
+            ${pills.map(([label, px, py, anchor], i) => `
+                <g class="quad-pill" data-anchor="${anchor}" data-x="${px}">
+                    <rect id="quadPill_${i}" x="${px}" y="${py}" width="0" height="20" rx="10"/>
+                    <text x="${anchor === 'start' ? px + 9 : px - 9}" y="${py + 14}" text-anchor="${anchor}">${label}</text>
+                </g>`).join('')}
+            <text transform="translate(16 ${plot.y + plot.h / 2}) rotate(-90)" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">Velocity score (sample, 0-100)</text>
+            <text x="${plot.x}" y="${axisY}" font-size="11" font-weight="700" fill="var(--muted)">&larr; Negative</text>
+            <text x="${plot.x + plot.w / 2}" y="${axisY}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">Net Sentiment Score (-100 to +100)</text>
+            <text x="${plot.x + plot.w}" y="${axisY}" text-anchor="end" font-size="11" font-weight="700" fill="var(--muted)">Positive &rarr;</text>
+        `;
+        document.querySelectorAll('#scatterAxes .quad-pill').forEach(g => {
+            const rect = g.querySelector('rect');
+            const w = svgTextWidth(g.querySelector('text'), 10) + 18;
+            const px = Number(g.dataset.x);
+            rect.setAttribute('width', w.toFixed(1));
+            rect.setAttribute('x', (g.dataset.anchor === 'start' ? px : px - w).toFixed(1));
+        });
 
-            if (!e) {
-                g.style.display = 'none';
-                return;
-            }
-            g.style.display = 'block';
-            const anchorX = ns.cx.value;
-            const anchorY = ns.cy.value;
-            const px = anchorX + ns.pullX.value;
-            const py = anchorY + ns.pullY.value;
+        /* Velocity is a 0-100 sample score with no measured time window, so the
+           subtitle names the score, not a period or a % growth. */
+        document.getElementById('mapWindowLine').textContent =
+            `Net sentiment against velocity score (both sample, not % growth) • dashed line: median velocity ${Math.round(thr)}/100 • bubble size: posts`;
+        document.getElementById('mapLegend').innerHTML = list.map(e => `
+            <li><span class="l-dot" style="background:${e.color.hex}"></span>
+                <strong>${esc(e.name)}</strong>
+                <small>sentiment ${M.signed(M.netSentiment(e))} · velocity ${Math.round(M.velocityScore(e))}/100 · ${M.formatCompact(e.mentions)} posts</small></li>`).join('');
 
-            cEl.setAttribute('cx', px.toFixed(2));
-            cEl.setAttribute('cy', py.toFixed(2));
-            cEl.setAttribute('r', Math.max(0, ns.r.value).toFixed(2));
-            cEl.setAttribute('fill', e.color.hex);
-
-            tEl.setAttribute('x', px.toFixed(2));
-            tEl.textContent = e.name;
-
-            /* Shrink the label until it fits inside the bubble, so a long name
-               never spills over the circle edge. */
-            const bubbleR = Math.max(0, ns.r.value);
-            const maxLabelW = bubbleR * 1.5;
-            let labelSize = 12;
-            tEl.setAttribute('font-size', labelSize.toFixed(1));
-            let labelW = 0;
-            try { labelW = tEl.getComputedTextLength(); } catch (_) { labelW = 0; }
-            if (labelW > maxLabelW && labelW > 0) {
-                labelSize = Math.max(6.5, labelSize * (maxLabelW / labelW));
-                tEl.setAttribute('font-size', labelSize.toFixed(1));
-                try { labelW = tEl.getComputedTextLength(); } catch (_) { labelW = 0; }
-            }
-            if (labelW > maxLabelW * 1.05 && e.name.length > 4) {
-                let short = e.name;
-                while (short.length > 4) {
-                    short = short.slice(0, -1);
-                    tEl.textContent = short + '…';
-                    try { labelW = tEl.getComputedTextLength(); } catch (_) { labelW = maxLabelW; }
-                    if (labelW <= maxLabelW * 1.05) break;
-                }
-            }
-            tEl.setAttribute('font-size', labelSize.toFixed(1));
-            tEl.setAttribute('y', (py + labelSize * 0.34).toFixed(2));
-
-            const dist = Math.hypot(ns.pullX.value, ns.pullY.value);
-            if (dist > 1.5) {
-                tether.setAttribute('x1', anchorX.toFixed(2));
-                tether.setAttribute('y1', anchorY.toFixed(2));
-                tether.setAttribute('x2', px.toFixed(2));
-                tether.setAttribute('y2', py.toFixed(2));
-                tether.setAttribute('opacity', '0.85');
-            } else {
-                tether.setAttribute('opacity', '0');
-            }
-
-            g.onmousemove = ev => showTip(ev, `${e.name} • Sentiment: +${e.sentiment}% • Velocity: ${e.velocity}/100 (Drag bubble)`);
-            g.onmouseleave = hideTip;
-        };
-
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < ANIMATED_CHARTS; i++) {
             const e = list[i];
             const ns = chartSprings.scatterNodes[i];
-            if (!e) {
-                ns.r.animateTo(0, { damping: 0.9, response: 0.3, onUpdate: () => renderNodeIndex(i) });
-                continue;
-            }
-            const targetX = x(e.sentiment);
-            const targetY = y(e.velocity);
-            const targetR = 16 + 12 * Math.sqrt(e.mentions / maxM);
-
-            ns.cx.animateTo(targetX, { damping: 0.86, response: 0.38, onUpdate: () => renderNodeIndex(i) });
-            ns.cy.animateTo(targetY, { damping: 0.86, response: 0.38, onUpdate: () => renderNodeIndex(i) });
-            ns.r.animateTo(targetR, { damping: 0.82, response: 0.36, onUpdate: () => renderNodeIndex(i) });
+            if (!e) { renderScatterNode(i); continue; }
+            const onUpdate = () => renderScatterNode(i);
+            ns.cx.animateTo(x(M.netSentiment(e)), { damping: 0.86, response: 0.38, onUpdate });
+            ns.cy.animateTo(y(vels[i]), { damping: 0.86, response: 0.38, onUpdate });
+            ns.r.animateTo(radius(e.mentions), { damping: 0.82, response: 0.36, onUpdate });
         }
 
-        const bestS = [...list].sort((a, b) => b.sentiment - a.sentiment)[0];
+        const bestS = [...list].sort((a, b) => M.netSentiment(b) - M.netSentiment(a))[0];
         document.getElementById('mapTakeawayLine').innerHTML = `
             <b class="k-tag">How people feel</b>
-            <span><strong>${bestS.name}</strong> has the friendliest talk: <strong>+${bestS.sentiment}%</strong> more positive than negative.</span>
+            <span><strong>${esc(bestS.name)}</strong> has the friendliest talk: net sentiment <strong>${M.signed(M.netSentiment(bestS))}</strong> on -100 to +100, velocity score ${Math.round(M.velocityScore(bestS))}/100.</span>
         `;
     }
 
@@ -871,7 +1200,7 @@
      */
     function initScatterRubberBandDrag() {
         const svg = document.getElementById('scatterSvg');
-        [0, 1, 2].forEach(i => {
+        CHART_SLOTS.forEach(i => {
             const group = document.getElementById(`scatterNode_${i}`);
             let dragging = false;
             let startClientX = 0, startClientY = 0;
@@ -895,8 +1224,8 @@
             group.addEventListener('pointermove', e => {
                 if (!dragging) return;
                 const rect = svg.getBoundingClientRect();
-                const scaleX = 480 / Math.max(1, rect.width);
-                const scaleY = 210 / Math.max(1, rect.height);
+                const scaleX = SCATTER.W / Math.max(1, rect.width);
+                const scaleY = SCATTER.H / Math.max(1, rect.height);
                 const rawDx = (e.clientX - startClientX) * scaleX;
                 const rawDy = (e.clientY - startClientY) * scaleY;
 
@@ -917,20 +1246,7 @@
                 ns.pullY.setImmediate(rbY);
 
                 // Re-render position immediately (1:1 tracking with rubber-band curve)
-                const cEl = document.getElementById(`scatterCircle_${i}`);
-                const tEl = document.getElementById(`scatterLabel_${i}`);
-                const tether = document.getElementById(`scatterTether_${i}`);
-                const px = ns.cx.value + rbX;
-                const py = ns.cy.value + rbY;
-                cEl.setAttribute('cx', px.toFixed(2));
-                cEl.setAttribute('cy', py.toFixed(2));
-                tEl.setAttribute('x', px.toFixed(2));
-                tEl.setAttribute('y', (py + 4).toFixed(2));
-                tether.setAttribute('x1', ns.cx.value.toFixed(2));
-                tether.setAttribute('y1', ns.cy.value.toFixed(2));
-                tether.setAttribute('x2', px.toFixed(2));
-                tether.setAttribute('y2', py.toFixed(2));
-                tether.setAttribute('opacity', '0.85');
+                renderScatterNode(i);
             });
 
             const endDrag = e => {
@@ -939,21 +1255,7 @@
                 try { group.releasePointerCapture(e.pointerId); } catch (_) {}
 
                 const ns = chartSprings.scatterNodes[i];
-                const updateDOM = () => {
-                    const cEl = document.getElementById(`scatterCircle_${i}`);
-                    const tEl = document.getElementById(`scatterLabel_${i}`);
-                    const tether = document.getElementById(`scatterTether_${i}`);
-                    const px = ns.cx.value + ns.pullX.value;
-                    const py = ns.cy.value + ns.pullY.value;
-                    cEl.setAttribute('cx', px.toFixed(2));
-                    cEl.setAttribute('cy', py.toFixed(2));
-                    tEl.setAttribute('x', px.toFixed(2));
-                    tEl.setAttribute('y', (py + 4).toFixed(2));
-                    const dist = Math.hypot(ns.pullX.value, ns.pullY.value);
-                    tether.setAttribute('x2', px.toFixed(2));
-                    tether.setAttribute('y2', py.toFixed(2));
-                    tether.setAttribute('opacity', dist > 1.2 ? '0.85' : '0');
-                };
+                const updateDOM = () => renderScatterNode(i);
 
                 // Spring back to true OSINT coordinate with velocity handoff (damping: 0.72, response: 0.38)
                 ns.pullX.animateTo(0, { damping: 0.72, response: 0.38, initialVelocity: vx, onUpdate: updateDOM });
@@ -970,27 +1272,36 @@
         const axes = [
             ['commentRatio', 'Comment Ratio'],
             ['shareAmp', 'Share Virality'],
-            ['velocity', '24h Velocity'],
+            ['velocity', 'Velocity Score'],
             ['sentiment', 'Brand Love'],
             ['ugc', 'Creator UGC'],
             ['reach', 'Platform Reach']
         ];
 
-        const W = 360, H = 222, cx = W / 2, cy = H / 2 + 2, R = 74;
-        const ang = i => -Math.PI / 2 + (i * 2 * Math.PI) / axes.length;
-        const pt = (i, v) => [cx + R * (v / 100) * Math.cos(ang(i)), cy + R * (v / 100) * Math.sin(ang(i))];
+        const M = chartMath();
+        const W = 380, H = 260, cx = W / 2, cy = H / 2, R = 92;
+        const pt = (i, v) => M.radarPoint(i, axes.length, v, cx, cy, R);
 
         const radarBox = document.getElementById('radarSvgBox');
         if (!radarBox.querySelector('svg')) {
-            const grids = [35, 70, 100].map(lv => `<polygon points="${axes.map((_, i) => pt(i, lv).join(',')).join(' ')}" fill="none" stroke="var(--line)"/>`).join('');
+            const rings = [25, 50, 75, 100];
+            const grids = rings.map(lv => `<polygon points="${axes.map((_, i) => pt(i, lv).join(',')).join(' ')}" fill="none" stroke="var(--line)"/>`).join('');
+            // Scale markers ride the vertical (first) axis.
+            const scale = rings.map(lv => {
+                const [sx, sy] = pt(0, lv);
+                return `<text x="${sx + 4}" y="${sy + 10}" font-size="9" fill="var(--muted)">${lv}</text>`;
+            }).join('');
             const spokes = axes.map((a, i) => {
-                const [ex, ey] = pt(i, 100), [lx, ly] = pt(i, 122);
-                const anc = Math.cos(ang(i)) > 0.25 ? 'start' : Math.cos(ang(i)) < -0.25 ? 'end' : 'middle';
+                const [ex, ey] = pt(i, 100), [lx, ly] = M.radarPoint(i, axes.length, 100, cx, cy, R * 1.2);
+                const dx = lx - cx;
+                const anc = dx > R * 0.25 ? 'start' : dx < -R * 0.25 ? 'end' : 'middle';
                 return `<line x1="${cx}" y1="${cy}" x2="${ex}" y2="${ey}" stroke="var(--line)"/><text x="${lx}" y="${ly + 4}" text-anchor="${anc}" font-size="12" font-weight="700" fill="var(--ink)">${a[1]}</text>`;
             }).join('');
-            const polys = [0, 1, 2].map(bIdx => `<polygon id="radarPoly_${bIdx}" points="" fill="var(--c${bIdx}-soft)" stroke="var(--c${bIdx})" stroke-width="2.2"/>`).join('');
-            radarBox.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="215">${grids}${spokes}${polys}</svg>`;
+            const polys = CHART_SLOTS.map(bIdx => `<polygon id="radarPoly_${bIdx}" points="" fill="var(--c${bIdx}-soft)" stroke="var(--c${bIdx})" stroke-width="2.2"/>`).join('');
+            radarBox.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="250">${grids}${spokes}${polys}${scale}</svg>`;
         }
+        document.getElementById('radarLegend').innerHTML =
+            legendItems(list.slice(0, ANIMATED_CHARTS).map(e => [e.color, e.name]));
 
         const updateRadarPoly = (bIdx) => {
             const polyEl = document.getElementById(`radarPoly_${bIdx}`);
@@ -1030,15 +1341,15 @@
         ];
 
         document.getElementById('driverBarsBox').innerHTML = drivers.map(([dk, dl]) => {
-            const top = [...list].sort((a, b) => b.drivers[dk] - a.drivers[dk])[0];
+            const lead = M.rowLeader(list.map(e => ({ name: e.name, score: e.drivers[dk] })));
             const rows = list.map((e, i) => `
                 <div class="drv-line">
-                    <span class="drv-name" style="color:${e.color.text}">${e.name}</span>
+                    <span class="drv-name" title="${esc(e.name)}" style="color:${e.color.text}">${esc(e.name)}</span>
                     <div class="drv-track"><div class="drv-fill" id="drvFill_${dk}_${i}" style="width:0%; background:${e.color.hex}"></div></div>
                     <span class="drv-val" id="drvVal_${dk}_${i}">${e.drivers[dk]}</span>
                 </div>
             `).join('');
-            return `<div class="drv-item"><div class="drv-head"><span>${dl}</span><span style="color:var(--muted); font-size:12px;">Lead: ${top.name}</span></div>${rows}</div>`;
+            return `<div class="drv-item"><div class="drv-head"><span>${dl}</span><span style="color:var(--muted); font-size:12px;">${esc(lead.label)}</span></div>${rows}</div>`;
         }).join('');
 
         drivers.forEach(([dk]) => {
@@ -1060,10 +1371,17 @@
             });
         });
 
-        const depthWin = [...list].sort((a, b) => b.commentRatio - a.commentRatio)[0];
-        document.getElementById('radarTakeawayLine').innerHTML = `
-            <b class="k-tag">Most rounded support</b>
-            <span><strong>${depthWin.name}</strong> has the liveliest community: people reply to it more than they just like it (${depthWin.commentRatio}/100 replies-to-likes).</span>
+        const gap = M.biggestGap(list, drivers);
+        const wins = M.driverWins(list, drivers);
+        const winLine = wins.leader
+            ? `<strong>${esc(wins.leader)}</strong> leads ${wins.count} of ${drivers.length} reasons to buy${wins.ties ? ` (${wins.ties} tied)` : ''}. `
+            : `No one leads most reasons to buy${wins.ties ? ` (${wins.ties} tied)` : ''}. `;
+        document.getElementById('radarTakeawayLine').innerHTML = gap.delta > 0 ? `
+            <b class="k-tag">Reasons to buy</b>
+            <span>${winLine}Widest gap: <strong>${esc(gap.leader)}</strong> leads ${esc(gap.trailer)} on <strong>${esc(gap.label)}</strong> by ${gap.delta} points (${gap.leadScore} vs ${gap.trailScore}).</span>
+        ` : `
+            <b class="k-tag">Dead even</b>
+            <span>All five reasons to buy score the same for ${list.map(e => esc(e.name)).join(' and ')}.</span>
         `;
     }
 
@@ -1262,6 +1580,10 @@
             applySidebarWidth(sidebarSpring.value || 268);
         }
     }
+    // The matrix picks its width per layout, so crossing the breakpoint redraws it.
+    MOBILE_MQ.addEventListener?.('change', () => {
+        if (state.activeProfiles?.length >= 2 && sectionOpen('resultsSectionMore')) drawSentimentScatter();
+    });
     if (MOBILE_MQ.addEventListener) MOBILE_MQ.addEventListener('change', syncSidebarLayout);
     else if (MOBILE_MQ.addListener) MOBILE_MQ.addListener(syncSidebarLayout);
 
@@ -1270,6 +1592,7 @@
     });
 
     window.startNewComparison = function() {
+        researchRequest++;
         document.getElementById('guardrailCard').classList.remove('visible');
         switchView('compare');
         const inp = document.getElementById('compareInput');
@@ -1281,7 +1604,6 @@
         state.category = cat;
         document.getElementById('pillModeBrand').classList.toggle('active', cat === 'brand');
         document.getElementById('pillModeProduct').classList.toggle('active', cat === 'product');
-        document.getElementById('scopeIndicatorChip').innerHTML = `${cat === 'brand' ? 'Brands' : 'Products'} 30d &#9662;`;
 
         const thumb = document.getElementById('modeSegmentedThumb');
         modeThumbSpring.animateTo(cat === 'brand' ? 0 : 100, {
@@ -1293,20 +1615,239 @@
         });
 
         const inp = document.getElementById('compareInput');
-        inp.placeholder = cat === 'brand'
-            ? 'Compare up to 5 brands, e.g. Jollibee vs McDo or KKOPI vs BigBrew vs JustCoffee...'
-            : 'Compare up to 5 products, e.g. iPhone 16 Pro vs Galaxy S24 Ultra...';
+        inp.placeholder = window.mqAccount?.() ? samplePrompt : cat === 'brand'
+            ? 'Compare up to 4 brands, e.g. Jollibee vs McDo or KKOPI vs BigBrew vs JustCoffee...'
+            : 'Compare up to 4 products, e.g. iPhone 16 Pro vs Galaxy S24 Ultra...';
 
         document.getElementById('guardrailCard').classList.remove('visible');
         renderCompareSuggestions();
     };
 
+    const promptInput = document.getElementById('compareInput');
+    /* The markup's placeholder promises research; this one is used whenever
+       research is off or not open to the account. */
+    const samplePrompt = 'Compare up to 4 brands or products, e.g. Jollibee vs McDo';
+    /* What the server offers, including whether research is open to the account
+       signed in right now. That last part changes with the session, so the
+       answer is re-read whenever the signed-in account changes. */
+    let sourceInfoRequest = null;
+    function sourceInfo(refresh) {
+        if (refresh || !sourceInfoRequest) sourceInfoRequest = window.WST.sourceInfo.info().catch(() => null);
+        return sourceInfoRequest;
+    }
+    let researchRequest = 0;
+    let pendingResearch = null;
+
+    window.openSavedResearch = async function(runId) {
+        const account = window.mqAccount?.();
+        if (!account) return;
+        const request = ++researchRequest;
+        try {
+            const { question, result } = await accountDoor().openResearch(runId);
+            if (window.mqAccount() === account && request === researchRequest) {
+                renderResearchAnswer(question, result);
+            }
+        } catch (error) {
+            if (window.mqAccount() === account && request === researchRequest) {
+                toast(error.data?.reason || 'Could not open saved research');
+            }
+        }
+    };
+
+    /* ===== AI USAGE: one shared /api/usage poll (every 10 s while the tab
+       is visible) feeds the sidebar gauge, the prompt meter, the research
+       quota line and Settings → Data. Measured numbers only come from here;
+       the meter's token figure is a labelled estimate of the typed text. ===== */
+    const usageMath = () => window.WSTDomain.usageMeter;
+    const usageStorage = (() => {
+        try { return window.localStorage; } catch (_) { return { getItem: () => null, setItem() {} }; }
+    })();
+    let usageUi = usageMath().loadUsageUi(usageStorage);
+    const usageStore = {
+        usage: null, research: null, ok: null, polling: false, inFlight: 0,
+        seq: 0, pending: null, listeners: new Set(),
+        emit() { this.listeners.forEach(fn => fn()); },
+        /* A refresh asked for while one is on the way shares it. */
+        refresh() {
+            if (this.pending) return this.pending;
+            const request = ++this.seq;
+            this.pending = fetch('/api/usage', { credentials: 'same-origin', cache: 'no-store' })
+                .then(res => { if (!res.ok) throw new Error('usage ' + res.status); return res.json(); })
+                .then(body => {
+                    if (request !== this.seq) return;
+                    this.usage = body.usage || null;
+                    this.research = body.research || null;
+                    this.ok = true;
+                })
+                .catch(() => { if (request === this.seq) this.ok = false; })
+                .finally(() => { this.pending = null; this.emit(); });
+            return this.pending;
+        },
+        /* Marks a model request in flight (gauge dot pulses), then refreshes. */
+        async during(promise) {
+            this.inFlight++;
+            this.emit();
+            try { return await promise; } finally { this.inFlight--; this.refresh(); }
+        }
+    };
+    let usagePollTimer = null;
+    function setUsagePolling() {
+        clearInterval(usagePollTimer);
+        usagePollTimer = null;
+        usageStore.polling = !document.hidden;
+        if (usageStore.polling) {
+            usageStore.refresh();
+            usagePollTimer = setInterval(() => usageStore.refresh(), 10000);
+        } else {
+            usageStore.emit();
+        }
+    }
+    document.addEventListener('visibilitychange', setUsagePolling);
+
+    function setUsageUi(key, on) {
+        usageUi = usageMath().saveUsageUi(usageStorage, { ...usageUi, [key]: on });
+        paintPromptMeter();
+        paintUsageGauge();
+    }
+
+    /* Prompt meter under the search bar */
+    let questionMax = 2000; // replaced by /api/source questionMaxLength once it answers
+    let researchOn = true;
+    const promptRun = { phase: 'idle', started: 0, tick: null, back: null, text: '' };
+    function paintPromptMeter() {
+        const box = document.getElementById('promptMeter');
+        const line = document.getElementById('researchPromptLimit');
+        if (!box || !line) return;
+        box.hidden = !usageUi.meter;
+        line.hidden = usageUi.meter;
+        if (!usageUi.meter) return;
+        const U = usageMath();
+        const n = promptInput.value.length;
+        document.getElementById('promptMeterCount').textContent =
+            `${n.toLocaleString('en-US')} / ${questionMax.toLocaleString('en-US')}`;
+        document.getElementById('promptMeterFill').style.transform = `scaleX(${Math.min(1, n / questionMax)})`;
+        box.classList.toggle('is-near', U.nearLimit(n, questionMax, usageUi.warn));
+        const tokens = document.getElementById('promptMeterTokens');
+        tokens.textContent = `≈ ${U.estimateTokens(promptInput.value).toLocaleString('en-US')} prompt tokens`;
+        tokens.hidden = !researchOn;
+        const u = usageStore.usage;
+        const today = document.getElementById('promptMeterToday');
+        today.textContent = u ? `Today ${u.total.toLocaleString('en-US')} tokens · ${u.calls.toLocaleString('en-US')} calls` : '';
+        today.hidden = !researchOn || !u;
+        box.dataset.phase = promptRun.phase;
+        document.getElementById('promptMeterRun').textContent = promptRun.phase === 'idle' ? '' : promptRun.text;
+    }
+    promptInput.addEventListener('input', paintPromptMeter);
+
+    /* The research call reports no progress events, so the running state is
+       honest: "Researching…" and the elapsed time, nothing staged. */
+    function startResearchRun() {
+        clearTimeout(promptRun.back);
+        clearInterval(promptRun.tick);
+        const before = usageStore.usage ? usageStore.usage.total : null;
+        const beforeDate = usageStore.usage?.date;
+        promptRun.phase = 'running';
+        promptRun.started = Date.now();
+        const secs = () => Math.max(0, Math.round((Date.now() - promptRun.started) / 1000));
+        const show = () => { promptRun.text = `Researching… ${secs()}s`; paintPromptMeter(); };
+        show();
+        promptRun.tick = setInterval(show, 1000);
+        return {
+            async finish(ok) {
+                clearInterval(promptRun.tick);
+                const took = secs();
+                await usageStore.refresh();
+                const u = usageStore.usage;
+                // A delta only means something within the same UTC day.
+                const used = u && before !== null && u.date === beforeDate && u.total >= before ? u.total - before : null;
+                promptRun.phase = ok ? 'done' : 'failed';
+                promptRun.text = (ok ? `Done in ${took}s` : `Stopped after ${took}s`)
+                    + (used !== null ? ` · ${used.toLocaleString('en-US')} tokens` : '');
+                paintPromptMeter();
+                promptRun.back = setTimeout(() => { promptRun.phase = 'idle'; paintPromptMeter(); }, 6000);
+            }
+        };
+    }
+
+    /* Sidebar gauge above the account row */
+    function paintUsageGauge() {
+        const gauge = document.getElementById('usageGauge');
+        if (!gauge) return;
+        const u = usageStore.usage;
+        gauge.hidden = !usageUi.gauge || !u;
+        if (gauge.hidden) return;
+        document.getElementById('usageGaugeTokens').textContent = u.total.toLocaleString('en-US');
+        document.getElementById('usageGaugeCalls').textContent = `tokens · ${u.calls.toLocaleString('en-US')} ${u.calls === 1 ? 'call' : 'calls'}`;
+        document.getElementById('usageGaugeDot').classList.toggle('is-live', usageStore.inFlight > 0);
+        const calls = Array.isArray(u.callHours) ? u.callHours : [];
+        const max = Math.max(1, ...calls);
+        const nowHour = new Date().getUTCHours();
+        const spark = document.getElementById('usageGaugeSpark');
+        spark.hidden = !calls.length;
+        spark.innerHTML = calls.map((v, h) => `<i class="${!v ? 'is-zero' : h === nowHour ? 'is-now' : ''}" style="transform:scaleY(${v ? Math.max(0.12, v / max) : 0.12})"></i>`).join('');
+        gauge.title = `${u.total.toLocaleString('en-US')} tokens and ${u.calls.toLocaleString('en-US')} model calls today (UTC). Open usage settings.`;
+    }
+
+    usageStore.listeners.add(paintUsageGauge);
+    usageStore.listeners.add(paintPromptMeter);
+    usageStore.listeners.add(() => {
+        const line = document.getElementById('researchQuota');
+        line.textContent = window.WST.domain.limitNotice.questionsUsedText(window.mqAccount?.() ? usageStore.research : null);
+        line.hidden = !line.textContent;
+    });
+
+    async function updatePromptOffer(refresh) {
+        const pending = sourceInfo(refresh);
+        const info = await pending;
+        /* Signing out and in quickly starts a newer read; the older answer must
+           not paint over it. */
+        if (pending !== sourceInfoRequest) return;
+        /* An account outside the research pilot is not promised a research
+           question it cannot ask; comparing is still offered. */
+        const researchOff = Boolean(info?.researchRestricted) && info?.researchEligible === false;
+        promptInput.placeholder = info?.questionAnswering && !researchOff && window.mqAccount?.()
+            ? 'Ask a research question or compare brands or products…' : samplePrompt;
+        refreshResearchQuota();
+    }
+
+    /* "3 of 5 questions used today" under the prompt, for signed-in accounts
+       on a server with a daily limit. Hidden otherwise. Painted by the shared
+       usage store's listener above, so it rides the same request. */
+    function refreshResearchQuota() {
+        return usageStore.refresh();
+    }
+
+    /* The limit pop-up: the daily account limit or the app-wide model quota. */
+    function showLimitDialog(notice, suggestion) {
+        const dialog = document.getElementById('limitDialog');
+        document.getElementById('limitDialogHeading').textContent = notice.heading;
+        document.getElementById('limitDialogText').textContent = notice.text;
+        document.getElementById('limitDialogDemo').innerHTML = sampleComparisonButton(suggestion || 'Jollibee vs McDo', 'fix-chip');
+        dialog.querySelector('#limitDialogDemo button')?.addEventListener('click', () => dialog.close());
+        if (!dialog.open) dialog.showModal();
+    }
+    updatePromptOffer();
+    setUsagePolling();
+
     window.executeComparison = function(queryStr, forcedMode) {
+        researchRequest++;
         if (forcedMode) setCompareCategory(forcedMode);
         document.getElementById('compareInput').value = queryStr;
+        paintPromptMeter();
 
         const card = document.getElementById('guardrailCard');
         const result = window.WST.compare.run(queryStr, state.category);
+
+        if (result.kind === 'tooMany') {
+            document.getElementById('guardrailHeading').textContent = `Too many to compare at once`;
+            document.getElementById('guardrailText').textContent = `Compare up to ${result.max} ${state.category}s at a time, separated by "vs".`;
+            document.getElementById('guardrailButtons').innerHTML = `
+                <button type="button" class="fix-chip" onclick="executeComparison(${jsq(result.keep.join(' vs '))})">Compare ${esc(result.keep.join(' vs '))}</button>
+            `;
+            card.classList.add('visible');
+            switchView('compare');
+            return;
+        }
 
         if (result.kind === 'needTwo') {
             document.getElementById('guardrailHeading').textContent = 'At least Two Equal Entities Required';
@@ -1319,7 +1860,16 @@
             return;
         }
 
-        /* A name this demo has no data for is refused, never filled with made-up numbers. */
+        /* A name the demo has no record for gets clearly labeled sample values. */
+        if (result.kind === 'unknown') {
+            const names = window.WST.domain.parsePromptEntities(queryStr);
+            const profiles = window.WST.source.sampleProfiles(names, state.category);
+            if (profiles.length >= 2 && new Set(profiles.map(p => p.type)).size === 1) {
+                card.classList.remove('visible');
+                openSampleDashboard(profiles);
+                return;
+            }
+        }
         if (result.kind === 'unknown') {
             const unknown = result.unknown;
             const heading = unknown.length === 1
@@ -1349,12 +1899,16 @@
             return;
         }
 
-        const profiles = result.profiles;
         card.classList.remove('visible');
-        state.activeQuery = String(result.query).slice(0, 120);
+        openSampleDashboard(result.profiles);
+    };
+
+    /* The sample dashboard for any set of profiles: same cards, same badge. */
+    function openSampleDashboard(profiles) {
+        state.activeQuery = profiles.map(p => p.name).join(' vs ').slice(0, 120);
         state.activeProfiles = profiles;
 
-        if (!state.recentHistory.some(r => r.query.toLowerCase() === state.activeQuery.toLowerCase())) {
+        if (!state.recentHistory.some(r => !r.runId && r.query.toLowerCase() === state.activeQuery.toLowerCase())) {
             state.recentHistory.unshift({ query: state.activeQuery, cat: profiles[0].type, pinned: false });
             renderSidebarRecents();
             rememberComparison(state.activeQuery, profiles[0].type);
@@ -1362,11 +1916,163 @@
 
         switchView('results');
         renderVisualResults();
-    };
+    }
 
-    document.getElementById('compareForm').addEventListener('submit', e => {
+    /* Demo mode: a prompt opens the sample dashboard only when every name it
+       compares has a demo record. Anything else is for live research. */
+    function dashboardQuery(question) {
+        if (window.WST.compare.run(question, state.category).kind === 'ok') return question;
+        const known = window.WST.source.findKnownNames(question);
+        const joined = known.join(' vs ');
+        return known.length >= 2 && window.WST.compare.run(joined, state.category).kind === 'ok' ? joined : null;
+    }
+
+    /* "Taco Bell vs Chipotle": short names joined by vs. Used only when live
+       research cannot run, to fall back to values generated from the names. */
+    function typedMatchup(question) {
+        const names = window.WST.domain.parsePromptEntities(question);
+        return /\b(?:vs|versus)\b/i.test(question) && names.length >= 2
+            && names.every(name => name.split(/\s+/).length <= 4 && !/[?]/.test(name));
+    }
+
+    /* A sample matchup to offer next to a question: the names it mentions, or
+       one known name against its usual rival. Never the question itself. */
+    function sampleSuggestion(question) {
+        const routed = dashboardQuery(question);
+        if (routed) return routed;
+        const known = window.WST.source.findKnownNames(question);
+        if (known.length !== 1) return null;
+        const peer = window.WST.source.getProfiles(known, state.category)[0]?.peer;
+        return peer ? `${known[0]} vs ${peer}` : null;
+    }
+
+    function sampleComparisonButton(query, className) {
+        return query ? `<button type="button" class="${className}" onclick="executeComparison(${jsq(query)})">Open sample comparison: ${esc(query)}</button>` : '';
+    }
+
+    document.getElementById('compareForm').addEventListener('submit', async e => {
         e.preventDefault();
-        executeComparison(document.getElementById('compareInput').value);
+        const question = promptInput.value;
+        const account = window.mqAccount?.();
+        const card = document.getElementById('guardrailCard');
+        const showPromptMessage = (heading, message) => {
+            document.getElementById('guardrailHeading').textContent = heading;
+            document.getElementById('guardrailText').textContent = message;
+            document.getElementById('guardrailButtons').replaceChildren();
+            card.classList.add('visible');
+            switchView('compare');
+        };
+        if (!question.trim()) {
+            showPromptMessage('Enter a prompt', 'Type or paste a question, then select Submit.');
+            return;
+        }
+        /* A matchup of demo brands ("Jollibee vs McDo") opens demo mode right
+           away. Anything else goes to live research, and a question is never
+           charted as if the whole sentence were a brand name. */
+        const routed = dashboardQuery(question);
+        if (routed && !window.WST.domain.looksLikeQuestion(question)) {
+            executeComparison(routed);
+            return;
+        }
+        const info = await sourceInfo();
+        if (window.mqAccount() !== account) return;
+        const researchUsable = info?.questionAnswering && info.researchEligible !== false;
+        // Guests only ever see predefined demo data, never values generated from a name.
+        if (account && !researchUsable && !window.WST.domain.looksLikeQuestion(question) && typedMatchup(question)) {
+            executeComparison(question);
+            return;
+        }
+        const suggestion = sampleSuggestion(question);
+        const offerSample = () => {
+            document.getElementById('guardrailButtons').innerHTML = sampleComparisonButton(suggestion, 'fix-chip');
+        };
+        const offerSignUp = () => {
+            document.getElementById('guardrailButtons').innerHTML = `
+                <button type="button" class="fix-chip" onclick="mqOpenAuth('signup')">Sign up</button>
+                <button type="button" class="fix-chip" onclick="mqOpenAuth('signin')">Sign in</button>
+                ${sampleComparisonButton(suggestion, 'fix-chip')}`;
+        };
+        if (!info) {
+            showPromptMessage('Research unavailable', 'The server could not be reached, so this question cannot be researched right now. Try again shortly.');
+            offerSample();
+            return;
+        }
+        if (!info.questionAnswering) {
+            showPromptMessage('Research is off in this version',
+                'This reads as a question, and answering questions from sources is turned off here. Sample comparisons of named brands or products still work, for example "Jollibee vs McDo".');
+            offerSample();
+            return;
+        }
+        if (!account) {
+            showPromptMessage('Sign up for live research',
+                'Live research is for signed-in accounts, so each account can track its own usage. As a guest you can open the demo use cases.');
+            offerSignUp();
+            return;
+        }
+        if (info.researchEligible === false) {
+            showPromptMessage('Research is not available for this account',
+                'Research is limited to pilot accounts right now. Sample comparisons and your saved research still work.');
+            offerSample();
+            return;
+        }
+        const button = e.target.querySelector('[type="submit"]');
+        if (button.disabled) return;
+        const category = state.category;
+        if (pendingResearch?.account !== account || pendingResearch?.question !== question
+            || pendingResearch?.category !== category) {
+            pendingResearch = { account, question, category, id: globalThis.crypto?.randomUUID?.() };
+        }
+        const pending = pendingResearch;
+        const request = ++researchRequest;
+        button.disabled = true;
+        document.getElementById('guardrailHeading').textContent = 'Researching';
+        document.getElementById('guardrailText').textContent = 'Searching sources and preparing a cited answer…';
+        document.getElementById('guardrailButtons').replaceChildren();
+        card.classList.add('visible');
+        const run = startResearchRun();
+        let runOk = false;
+        try {
+            const answer = await usageStore.during(window.WST.sourceInfo.askQuestion(question, category, pending.id));
+            runOk = true;
+            refreshResearchQuota();
+            if (pendingResearch === pending && !answer.historyUnavailable) pendingResearch = null;
+            if (answer.runId && window.mqAccount() === account) window.mqLoadHistory();
+            if (window.mqAccount() === account && request === researchRequest) {
+                card.classList.remove('visible');
+                renderResearchAnswer(question, answer);
+                if (answer.historyUnavailable) toast('Research completed. History was unavailable.');
+            }
+        } catch (error) {
+            if (error.status && error.status !== 429 && pendingResearch === pending) pendingResearch = null;
+            refreshResearchQuota();
+            if (window.mqAccount() === account && request === researchRequest) {
+                const notice = window.WST.domain.limitNotice.limitNotice(error.data, error.retryAfter);
+                if (notice) {
+                    card.classList.remove('visible');
+                    showLimitDialog(notice, suggestion);
+                    return;
+                }
+                const heading = error.status === 413 ? 'Question too long'
+                    : error.status === 401 ? 'Sign in to use research'
+                        : error.status === 403 ? 'Research is not available for this account'
+                            : 'Research unavailable';
+                /* A refused account may have just left the pilot list, so what
+                   the page offers is brought back in line with the server. */
+                if (error.status === 403) updatePromptOffer(true);
+                const message = error.data?.reason || 'Could not reach research. Try again shortly.';
+                showPromptMessage(heading, message);
+                if (error.data?.signInRequired) offerSignUp(); else offerSample();
+            }
+        } finally {
+            button.disabled = false;
+            run.finish(runOk);
+        }
+    });
+
+    promptInput.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.isComposing) return;
+        event.preventDefault();
+        promptInput.form.requestSubmit();
     });
 
     let sampleIdx = 0;
@@ -1375,6 +2081,7 @@
         const pick = list[sampleIdx % list.length];
         sampleIdx++;
         document.getElementById('compareInput').value = pick.q;
+        paintPromptMeter();
         document.getElementById('compareInput').focus();
     };
 
@@ -1506,14 +2213,22 @@
 
     window.downloadNormalizedCSV = function() {
         if (!state.activeProfiles || state.activeProfiles.length < 2) return;
-        const rows = [['Entity', 'Category', 'Mentions_30d', 'Weighted_Engagement', 'Net_Sentiment', 'Comment_Ratio', 'Velocity_24h']];
-        state.activeProfiles.forEach(e => rows.push([e.name, e.type, e.mentions, e.weightedEngage, e.sentiment, e.commentRatio, e.velocity]));
-        const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
+        /* Column names use the units the report shows. Text cells are quoted, and
+           a leading = + - @ is neutralised so a typed name cannot run as a formula. */
+        const cell = v => typeof v === 'number' ? String(v)
+            : `"${String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+        const rows = [['Entity', 'Category', 'Data', 'Posts_30d', 'Share_Of_Posts_Pct', 'Estimated_Reactions_30d', 'Net_Sentiment_-100_to_100',
+            'Comment_Ratio_0_100', 'Velocity_Score_0_100', 'Speed_Convenience', 'Aesthetic_Packaging', 'Price_Value', 'Product_Taste_Quality', 'Community_Experience']];
+        const shares = window.WSTDomain.rankShares(state.activeProfiles).shares;
+        state.activeProfiles.forEach((e, i) => rows.push([e.name, e.type, e.generated ? 'Sample (generated from name)' : 'Sample (illustrative)',
+            e.mentions, shares[i].pct, e.weightedEngage, e.sentiment, e.commentRatio, e.velocity,
+            e.drivers.speed, e.drivers.aesthetic, e.drivers.value, e.drivers.quality, e.drivers.service]));
+        const blob = new Blob([rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = `Marqueuette_${state.activeQuery.replace(/\s+/g, '_')}.csv`;
         a.click();
-        toast('Exported the 30-day data as a CSV file');
+        toast('Exported the 30-day sample data as a CSV file');
     };
 
     /* Export the report as a PDF (or an image via the browser's print dialog).
@@ -1700,9 +2415,10 @@
     function listHTML(items, emptyText) {
         if (!items.length) return `<p class="stg-empty">${emptyText}</p>`;
         return `<ul class="stg-list">${items.map(it => `
-            <li><button type="button" class="stg-list-btn" data-act="open-cmp" data-q="${attr(it.query)}" data-cat="${attr(it.cat)}">
-                <span>${esc(it.query)}</span><small>${catLabel(it.cat)}</small>
-            </button></li>`).join('')}</ul>`;
+            <li><button type="button" class="stg-list-btn" data-act="open-cmp" data-q="${attr(it.query)}" data-cat="${attr(it.cat)}" data-run="${attr(it.runId || '')}">
+                <span>${esc(it.query)}</span><small>${it.runId ? 'Research' : catLabel(it.cat)}</small>
+            </button>${it.runId ? `<button type="button" class="btn-res" data-act="remove-research"
+                data-run="${attr(it.runId)}" aria-label="Remove saved research: ${attr(it.query)}">Remove</button>` : ''}</li>`).join('')}</ul>`;
     }
 
     /* ---------------------------- password --------------------------------- */
@@ -1931,6 +2647,13 @@
         return `
             <div class="stg-sec">
                 <div class="stg-sec-head">
+                    <div><h3 class="ai-usage-h">AI usage today <span class="live-pill" id="aiUsageLive" hidden>Live</span></h3><div class="stg-note">Groq tokens used by research for this account (UTC day). Updates every 10 seconds while open. Counts reset when the server restarts.</div></div>
+                </div>
+                <div id="aiUsageBox" aria-live="polite"><p class="stg-note">Loading…</p></div>
+                ${usageSwitchesHTML()}
+            </div>
+            <div class="stg-sec">
+                <div class="stg-sec-head">
                     <div><h3>Bookmarks</h3><div class="stg-note">${nb} saved in this visit</div></div>
                     <button type="button" class="btn-res" data-act="clear-bm" ${nb ? '' : 'disabled'}>Clear bookmarks</button>
                 </div>
@@ -2001,6 +2724,84 @@
                 </section>
             </div>`;
         if (state.pwOpen) pwMatchHint();
+        watchAiUsage(tab === 'Data');
+    }
+
+    /* Live token monitor: paints from the shared usage store while the Data
+       tab is on screen; the store's 10-second poll keeps it current. */
+    let aiUsageOn = false;
+    function watchAiUsage(on) {
+        aiUsageOn = on;
+        if (on) { paintAiUsageBox(); usageStore.refresh(); }
+    }
+    function paintAiUsageBox() {
+        const box = document.getElementById('aiUsageBox');
+        if (!aiUsageOn || !box || !box.isConnected) return;
+        const live = document.getElementById('aiUsageLive');
+        if (live) {
+            live.hidden = usageStore.ok === null;
+            const on = usageStore.polling && usageStore.ok !== false;
+            live.classList.toggle('is-on', on);
+            live.textContent = usageStore.ok === false ? 'Offline' : usageStore.polling ? 'Live' : 'Paused';
+        }
+        if (usageStore.ok === null) return;
+        if (usageStore.ok === false && !usageStore.usage) {
+            box.innerHTML = '<p class="stg-note">Could not load usage right now.</p>';
+            return;
+        }
+        const questions = window.WST.domain.limitNotice.questionsUsedText(usageStore.research);
+        box.innerHTML = (questions ? `<p class="stg-note"><b>${esc(questions)}</b> (your account, research questions)</p>` : '')
+            + (usageStore.usage ? aiUsageHTML(usageStore.usage) : '<p class="stg-note">Usage is not tracked on this server.</p>');
+    }
+    usageStore.listeners.add(paintAiUsageBox);
+
+    const USAGE_SWITCHES = [
+        ['meter', 'Live meter under the search bar', 'Character count, estimated prompt tokens and run status while research works'],
+        ['gauge', 'Usage gauge in the sidebar', "Today's tokens and calls above your name, with a live dot while a query runs"],
+        ['warn', 'Warn near the character limit', 'The meter turns amber past 1,800 of 2,000 characters']
+    ];
+    function usageSwitchesHTML() {
+        return `<div class="sw-list">${USAGE_SWITCHES.map(([key, title, desc]) => `
+            <div class="sw-row">
+                <label class="sw-text" for="sw-${key}"><b id="sw-${key}-t">${title}</b><span id="sw-${key}-d">${desc}</span></label>
+                <button type="button" class="ios-switch" id="sw-${key}" role="switch" aria-checked="${usageUi[key]}"
+                    aria-labelledby="sw-${key}-t" aria-describedby="sw-${key}-d" data-act="usage-ui" data-key="${key}"><i></i></button>
+            </div>`).join('')}</div>`;
+    }
+
+    function aiUsageHTML(u) {
+        const calls = Array.isArray(u.callHours) ? u.callHours : Array(24).fill(0);
+        const max = Math.max(0, ...calls);
+        const busiest = calls.indexOf(max);
+        const nowHour = new Date().getUTCHours();
+        const hh = h => String(h).padStart(2, '0') + ':00';
+        const level = window.WSTDomain.usageMeter.heatLevel;
+        const cells = calls.map((v, h) => `<i class="hg-cell hg-l${level(v, max)}${h === nowHour ? ' is-now' : ''}"
+            title="${hh(h)} UTC · ${v.toLocaleString('en-US')} ${v === 1 ? 'call' : 'calls'} · ${(u.hours?.[h] || 0).toLocaleString('en-US')} tokens"></i>`);
+        return `
+            <div class="stg-row" style="gap:24px;flex-wrap:wrap">
+                <div><b style="font-size:22px">${u.total.toLocaleString()}</b><div class="stg-note">tokens today</div></div>
+                <div><b style="font-size:22px">${u.calls.toLocaleString()}</b><div class="stg-note">model calls</div></div>
+                <div><b style="font-size:22px">${u.failed.toLocaleString()}</b><div class="stg-note">failed or limited</div></div>
+            </div>
+            ${u.dailyLimit ? `
+            <div style="margin:14px 0 6px">
+                <div class="stg-note" style="display:flex;justify-content:space-between;gap:12px">
+                    <span><b>${u.remaining.toLocaleString()}</b> of ${u.dailyLimit.toLocaleString()} tokens left today (all accounts on this key)</span>
+                    <span>${Math.round(u.keyTotal / u.dailyLimit * 100)}% used</span>
+                </div>
+                <div role="meter" aria-label="Daily Groq tokens used" aria-valuemin="0" aria-valuemax="${u.dailyLimit}" aria-valuenow="${u.keyTotal}"
+                    style="height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:6px">
+                    <div style="height:100%;width:${Math.min(100, u.keyTotal / u.dailyLimit * 100)}%;background:${u.remaining / u.dailyLimit < 0.15 ? 'var(--c2)' : 'var(--c0)'}"></div>
+                </div>
+            </div>` : ''}
+            <div class="heat-grid" role="img" aria-label="Model calls per hour today, UTC. ${u.calls.toLocaleString('en-US')} ${u.calls === 1 ? 'call' : 'calls'}${max ? `, busiest hour ${hh(busiest)}` : ''}.">
+                <div class="hg-row">${cells.slice(0, 12).join('')}</div>
+                <span class="hg-label">00:00</span>
+                <div class="hg-row">${cells.slice(12).join('')}</div>
+                <span class="hg-label">12:00 UTC</span>
+            </div>
+            <div class="hg-legend" aria-hidden="true">Less ${[0, 1, 2, 3, 4].map(l => `<i class="hg-cell hg-l${l}"></i>`).join('')} More</div>`;
     }
 
     window.openSettings = function(tab) {
@@ -2030,7 +2831,7 @@
         const p = profileFields();
         return {
             profile: { first: p.first, last: p.last, email: p.email },
-            preferences: { comparisonType: state.category, trendingPlatform: state.prefs.platform, theme: currentTheme() },
+            preferences: { comparisonType: state.category, trendingPlatform: state.prefs.platform, theme: currentTheme(), usageUi: { ...usageUi } },
             bookmarks: state.bookmarks.map(b => b.query),
             recent: state.recentHistory.map(r => r.query)
         };
@@ -2054,6 +2855,7 @@
         const platNames = { all: 'All platforms', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' };
         lines.push('Trending platform: ' + (platNames[d.preferences.trendingPlatform] || d.preferences.trendingPlatform));
         lines.push('Color mode: ' + (d.preferences.theme === 'light' ? 'Light' : 'Dark'));
+        USAGE_SWITCHES.forEach(([key, title]) => lines.push(title + ': ' + (d.preferences.usageUi[key] ? 'On' : 'Off')));
         lines.push('');
         lines.push('BOOKMARKS (' + d.bookmarks.length + ')');
         if (d.bookmarks.length) d.bookmarks.forEach((q, i) => lines.push((i + 1) + '. ' + q));
@@ -2077,6 +2879,9 @@
             state.bookmarks = [];
             state.recentHistory = [];
             state.prefs = { platform: 'all' };
+            usageUi = usageMath().saveUsageUi(usageStorage, usageMath().USAGE_UI_DEFAULTS);
+            paintPromptMeter();
+            paintUsageGauge();
             state.activeProfiles = [];
             state.activeQuery = '';
             document.documentElement.setAttribute('data-theme', 'dark');
@@ -2094,7 +2899,7 @@
     }
 
     if (settingsRoot) {
-        settingsRoot.addEventListener('click', e => {
+        settingsRoot.addEventListener('click', async e => {
             const t = e.target.closest('[data-act]');
             if (!t || t.disabled) return;
             const d = state.settingsDraft;
@@ -2208,9 +3013,9 @@
                     renderSettings();
                     break;
                 case 'clear-recent':
+                    try { if (!await window.mqClearServerHistory()) break; } catch { toast('Could not clear saved comparisons'); break; }
                     state.recentHistory = [];
                     renderSidebarRecents();
-                    if (window.mqClearServerHistory) window.mqClearServerHistory();
                     toast('Recent comparisons cleared');
                     renderSettings();
                     break;
@@ -2229,9 +3034,9 @@
                     renderSettings();
                     break;
                 case 'cd-yes':
+                    try { if (!await window.mqClearServerHistory()) break; } catch { toast('Could not clear saved comparisons'); break; }
                     state.bookmarks = [];
                     state.recentHistory = [];
-                    if (window.mqClearServerHistory) window.mqClearServerHistory();
                     state.settingsConfirm = null;
                     updateBookmarkBtn();
                     renderSidebarRecents();
@@ -2239,8 +3044,32 @@
                     renderSettings();
                     break;
                 case 'open-cmp':
-                    executeComparison(t.dataset.q, t.dataset.cat);
+                    if (t.dataset.run) window.openSavedResearch(t.dataset.run);
+                    else executeComparison(t.dataset.q, t.dataset.cat);
                     break;
+                case 'remove-research': {
+                    const account = window.mqAccount?.();
+                    t.disabled = true;
+                    try {
+                        await accountDoor().removeResearch(t.dataset.run);
+                        if (window.mqAccount() === account) {
+                            await window.mqLoadHistory();
+                            renderSettings();
+                            toast('Saved research removed');
+                        }
+                    } catch (error) {
+                        toast(error.data?.reason || 'Could not remove saved research');
+                    } finally {
+                        t.disabled = false;
+                    }
+                    break;
+                }
+                case 'usage-ui': {
+                    const on = t.getAttribute('aria-checked') !== 'true';
+                    t.setAttribute('aria-checked', String(on));
+                    setUsageUi(t.dataset.key, on);
+                    break;
+                }
                 case 'da':
                     state.settingsConfirm = 'da';
                     renderSettings();
@@ -2312,18 +3141,22 @@
     }
 
     /* Tell the reader, honestly, whether these numbers are sample data. */
-    const srcInfo = window.WST && window.WST.sourceInfo;
-    if (srcInfo) {
-        srcInfo.info().then(info => {
-            document.querySelectorAll('.demo-badge').forEach(badge => {
-                if (info && info.sample) {
-                    badge.textContent = 'Sample data';
-                    badge.title = 'Numbers on this screen are sample data for the demo, not measured';
-                } else {
-                    badge.textContent = 'Live data';
-                    badge.title = 'Numbers on this screen come from a live source';
-                }
-            });
-        }).catch(() => {});
-    }
+    sourceInfoRequest.then(info => {
+        if (Number.isInteger(info?.questionMaxLength)) {
+            document.getElementById('researchPromptLimit').textContent =
+                `Research limit: ${info.questionMaxLength.toLocaleString('en-US')} characters.`;
+            questionMax = info.questionMaxLength;
+        }
+        researchOn = Boolean(info?.questionAnswering);
+        paintPromptMeter();
+        document.querySelectorAll('.demo-badge').forEach(badge => {
+            if (info && info.sample) {
+                badge.textContent = 'Sample data';
+                badge.title = 'Numbers on this screen are sample data for the demo, not measured';
+            } else {
+                badge.textContent = 'Live data';
+                badge.title = 'Numbers on this screen come from a live source';
+            }
+        });
+    }).catch(() => {});
 })();

@@ -502,7 +502,7 @@
 </script>
 
 <!-- ============ SCROLLING LANDING (overlay; hidden by enterWorkspace) ============ -->
-<div class="landing" id="heroLanding" aria-label="Marqueuette landing page">
+<div class="landing" id="heroLanding" tabindex="0" aria-label="Marqueuette landing page">
 
     <!-- Sticky header -->
     <header class="pv-header" id="pvHeader">
@@ -825,7 +825,6 @@
                         <div id="mqtWorldMap" class="mqt-map-host" aria-label="World map"></div>
                         <div class="mqt-map-tip" id="mapTip" hidden></div>
                     </div>
-                    <p class="mqt-map-note" id="mapSampleNote" hidden>User counts are sample demo numbers, not measurements.</p>
                     <div class="mqt-cta-action">
                         <button class="button-02" id="ctaGetStartedBtn" type="button" data-mqt="launch">
                             <span class="inner">Get Started</span>
@@ -840,7 +839,6 @@
 
     <footer class="pv-footer">
         <span>Public posts from the last 30 days</span><span>&bull;</span>
-        <span>TikTok &bull; Instagram &bull; Facebook</span><span>&bull;</span>
         <span>Who is winning, how people feel, how fast it grows</span>
     </footer>
 </div>
@@ -882,6 +880,13 @@
             <div id="sidebarRecentList"></div>
         </div>
 
+        <!-- AI usage today: opens Settings, Data. Hidden on the icon rail. -->
+        <button type="button" class="usage-gauge hide-on-collapse" id="usageGauge" hidden onclick="openSettings('Data')" aria-label="AI usage today. Open usage settings">
+            <span class="ug-head"><span class="ug-dot" id="usageGaugeDot"></span>AI usage today</span>
+            <span class="ug-value"><b id="usageGaugeTokens">0</b> <span id="usageGaugeCalls">tokens · 0 calls</span></span>
+            <span class="ug-spark" id="usageGaugeSpark" aria-hidden="true"></span>
+        </button>
+
         <div class="sidebar-bottom">
             <div class="user-mini" id="userMini" role="button" tabindex="0" title="Edit your profile" aria-label="Open profile settings" onclick="openSettings('Profile')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openSettings('Profile');}">
                 <div class="avatar-badge" id="userMiniAvatar">G</div>
@@ -921,7 +926,7 @@
                     <span class="open-sidebar-label">Open sidebar</span>
                 </button>
                 <!-- The "Public posts, last 30 days" badge is gone: the scope is
-                     already shown on the prompt bar chip (Brands, 30d). -->
+                     set by the Brands / Products control under the prompt bar. -->
             </div>
 
         </header>
@@ -945,12 +950,31 @@
                             <button type="button" class="prompt-plus-btn" onclick="cycleSamplePrompt()" title="Insert sample comparison">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                             </button>
-                            <input type="text" id="compareInput" placeholder="Compare two brands, e.g. Jollibee vs McDo or KKOPI vs BIGBREW..." aria-label="Comparison Prompt">
-                            <span class="osint-model-chip" id="scopeIndicatorChip">Brands, 30d &#9662;</span>
-                            <button type="submit" class="prompt-submit-btn" aria-label="Run Comparison">
+                            <textarea id="compareInput" rows="2" placeholder="Ask a research question or compare brands or products…" aria-label="Comparison prompt" aria-describedby="researchPromptLimit promptMeterCount researchQuota"></textarea>
+                            <button type="submit" class="prompt-submit-btn" aria-label="Submit prompt">
                                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
                             </button>
                         </form>
+                        <p id="researchPromptLimit" class="prompt-limit">Research limit: 2,000 characters.</p>
+                        <!-- Live meter: shown in place of the limit line while its switch is on -->
+                        <div id="promptMeter" class="prompt-meter" hidden>
+                            <span class="pm-idle">
+                                <span id="promptMeterCount" class="pm-count">0 / 2,000</span>
+                                <span class="pm-bar" aria-hidden="true"><i id="promptMeterFill"></i></span>
+                                <span id="promptMeterTokens" class="pm-tokens" title="Estimate for the typed text only. A full research run also sends retrieved sources and makes 3 to 4 model calls.">&asymp; 0 prompt tokens</span>
+                                <span id="promptMeterToday" class="pm-today"></span>
+                            </span>
+                            <span id="promptMeterRun" class="pm-run" aria-live="polite"></span>
+                        </div>
+                        <p id="researchQuota" class="prompt-limit" aria-live="polite" hidden></p>
+                        <dialog id="limitDialog" class="limit-dialog" aria-labelledby="limitDialogHeading">
+                            <h3 id="limitDialogHeading"></h3>
+                            <p id="limitDialogText"></p>
+                            <div class="limit-dialog-buttons">
+                                <span id="limitDialogDemo"></span>
+                                <button type="button" class="fix-chip" onclick="this.closest('dialog').close()">Close</button>
+                            </div>
+                        </dialog>
                     </div>
 
                     <div class="gemini-mode-toggle" role="group" aria-label="Entity Comparison Category">
@@ -1070,18 +1094,23 @@
                     </div>
                 </div>
 
+                <div id="comparisonPreview" hidden></div>
+
                 <div id="resultsBody" hidden>
                 <div class="res-header">
                     <div>
-                        <div class="res-nav-links">
+                        <nav class="res-nav-links" aria-label="Breadcrumb">
                             <button type="button" class="back-pill" onclick="switchView('compare')">&larr; New chat</button>
-                            <span style="color:var(--line-bright)">•</span>
+                            <span class="crumb-sep" aria-hidden="true">/</span>
                             <button type="button" class="back-pill" onclick="switchView('pulse')">Trending Now</button>
-                        </div>
+                            <span class="crumb-sep" aria-hidden="true">/</span>
+                            <span class="crumb-current" id="resCrumbCurrent" aria-current="page"></span>
+                        </nav>
                         <div class="res-title-group">
                             <h1 id="resMatchupTitle">Jollibee vs McDo</h1>
                             <span class="type-badge" id="resEntityBadge">Brands • last 30 days</span>
                         </div>
+                        <p class="sample-note" id="resSampleNote"><span class="demo-badge">Sample data</span> Illustrative values for quick lookups and repeatable demos. Not measured from live posts.</p>
                     </div>
                     <div class="res-actions">
                         <button type="button" class="btn-res" id="btnBookmark" aria-pressed="false" onclick="bookmarkCurrentComparison()">Bookmark</button>
@@ -1094,25 +1123,13 @@
                     <div class="legend-items" id="resLegendItems"></div>
                 </div>
 
-                <div class="extra-bars" id="extraCompareBars" hidden></div>
-
-                <!-- ===== VERDICT CARD: the whole answer, in plain words ===== -->
-                <article class="verdict-card" id="verdictCard" aria-live="polite">
-                    <div class="verdict-top">
-                        <span class="verdict-tag">The short answer</span>
-                    </div>
-                    <h2 class="verdict-line" id="verdictLine">Jollibee is getting more attention than McDo</h2>
-                    <p class="verdict-where" id="verdictWhere"></p>
-                    <div class="verdict-split" id="verdictSplit">
-                        <div class="verdict-bar"><i id="verdictBarA" style="width:57%;background:var(--c0)"></i></div>
-                    </div>
-                    <div class="verdict-rails" id="verdictRails" hidden></div>
-                    <div class="verdict-foot">
-                        <div class="verdict-source">
-                            <span id="verdictFresh">Based on public posts from the last 30 days</span>
-                            <span class="demo-badge" title="Numbers on this screen are made up for the demo, not measured">Sample data</span>
-                        </div>
-                    </div>
+                <article class="verdict-card sa-card" id="verdictCard" aria-labelledby="verdictLine">
+                    <p class="sa-eyebrow"><i id="saDot" aria-hidden="true"></i>The short answer</p>
+                    <h2 class="sa-headline" id="verdictLine" aria-live="polite"></h2>
+                    <p class="sa-sub" id="saSub"></p>
+                    <ul class="sa-reasons" id="saReasons"></ul>
+                    <p class="sa-watch" id="saWatch" hidden></p>
+                    <footer class="sa-foot"><span id="verdictFresh"></span><span class="sa-pill" id="saPill">Sample data</span></footer>
                 </article>
 
 
@@ -1123,12 +1140,12 @@
                 </div>
 
                 <div class="results-section" id="resultsSectionMore" hidden>
-                <div class="trinity-grid">
-                    <article class="viz-card col-5">
+                <div class="trinity-grid sample-chart-pair">
+                    <article class="viz-card">
                         <div class="viz-top">
                             <div>
-                                <h3>1. Who is getting talked about more</h3>
-                                <p>Public posts in the last 30 days, and which app they came from</p>
+                                <h3>1. Share of Voice</h3>
+                                <p id="sovSubLine">Share of sample posts in the last 30 days, and each app's own split</p>
                             </div>
                             <div class="mini-toggle" role="group" aria-label="SOV Metric Mode">
                                 <div class="mini-toggle-thumb" id="sovSegmentedThumb"></div>
@@ -1137,22 +1154,25 @@
                             </div>
                         </div>
                         <div class="viz-canvas">
+                            <div class="chart-legend" id="sovLegend"></div>
                             <div class="sov-split">
                                 <div id="sovDonutBox"></div>
                                 <div class="plat-stack-list" id="sovPlatBarsBox"></div>
                             </div>
+                            <div class="extra-bars" id="extraCompareBars" hidden></div>
                         </div>
                         <div class="concise-badge" id="sovTakeawayLine"></div>
                     </article>
 
-                    <article class="viz-card col-7">
+                    <article class="viz-card">
                         <div class="viz-top">
                             <div>
-                                <h3>2. How people feel, and how fast it is growing</h3>
-                                <p>Left: how positive the talk is &bull; Up: how much faster it grew today</p>
+                                <h3>2. Sentiment vs. Velocity Matrix</h3>
+                                <p id="mapWindowLine"></p>
                             </div>
                         </div>
                         <div class="viz-canvas" id="sentimentMapBox" style="padding:10px;"></div>
+                        <ul class="map-legend" id="mapLegend" aria-label="Values plotted in the matrix"></ul>
                         <div class="concise-badge" id="mapTakeawayLine"></div>
                     </article>
                 </div>
@@ -1161,13 +1181,16 @@
                     <article class="viz-card col-12">
                         <div class="viz-top">
                             <div>
-                                <h3>3. What is growing, who joins in, and why people buy</h3>
-                                <p>Left: six things we measured &bull; Right: five reasons people buy</p>
+                                <h3>3. Benchmarking</h3>
+                                <p>Left: six engagement scores &bull; Right: five reasons people buy, leader per row &bull; all sample scores 0&ndash;100</p>
                             </div>
                         </div>
                         <div class="viz-canvas">
                             <div class="depth-dual-grid">
-                                <div id="radarSvgBox" style="display:flex; justify-content:center;"></div>
+                                <div>
+                                    <div id="radarSvgBox" style="display:flex; justify-content:center;"></div>
+                                    <div class="chart-legend chart-legend-center" id="radarLegend"></div>
+                                </div>
                                 <div class="driver-bars" id="driverBarsBox"></div>
                             </div>
                         </div>
@@ -1175,6 +1198,7 @@
                     </article>
                     </div>
                 </div>
+
 
                 <div class="results-back-row">
                     <button type="button" class="details-btn" onclick="switchView('compare')">&larr; Compare something else</button>
@@ -1202,6 +1226,10 @@
 <script src="js/domain/verdict.js" defer></script>
 <script src="js/domain/explainer.js" defer></script>
 <script src="js/domain/country-stats.js" defer></script>
+<script src="js/domain/chart-math.js" defer></script>
+<script src="js/domain/limit-notice.js" defer></script>
+<script src="js/domain/usage-meter.js" defer></script>
+<script src="js/domain/short-answer.js" defer></script>
 <script src="js/ports/ports.js" defer></script>
 <script src="js/data/demo-data.js" defer></script>
 <script src="js/data/country-users.js" defer></script>

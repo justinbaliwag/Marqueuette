@@ -22,9 +22,9 @@
         PostGateway: ['findPosts'],
         AccountGateway: [
             'session', 'signIn', 'signUp', 'signOut', 'googleStartUrl', 'googleStatus',
-            'history', 'rememberHistory', 'clearHistory', 'changePassword'
+            'history', 'rememberHistory', 'clearHistory', 'openResearch', 'removeResearch', 'changePassword'
         ],
-        SourceInfo: ['info']
+        SourceInfo: ['info', 'askQuestion']
     };
 
     function assertPort(name, obj, methods) {

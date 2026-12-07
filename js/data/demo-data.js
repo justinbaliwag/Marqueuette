@@ -593,9 +593,19 @@ const DEMO_RAW_POSTS = [
     { id: 'raw7', cat: 'food', plat: 'tiktok', handle: '@coffee.beats', caption: 'Jollibee Chickenjoy vs McDo Chicken McDo taste test with my cousins. Watch till the end!', mediaUrl: null }
 ];
 
-window.DemoData = {
+/* Time windows the charts name. Swap these with the data they describe. */
+const DEMO_WINDOWS = {
+    sov: 'the last 30 days',
+    velocity: { current: 'Last 24 Hours', previous: 'Previous 24 Hours' }
+};
+
+const demoData = {
+    windows: DEMO_WINDOWS,
     entities: DEMO_ENTITIES,
     matchups: DEMO_MATCHUPS,
     posts: DEMO_POSTS,
     rawPosts: DEMO_RAW_POSTS
 };
+
+if (typeof module === 'object' && module.exports) module.exports = demoData;
+else window.DemoData = demoData;

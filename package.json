@@ -4,7 +4,7 @@
   "description": "Marqueuette - sample-data brand matchup demo",
   "main": "server/index.js",
   "scripts": {
-    "test": "node --test tests/domain.test.js",
+    "test": "node --test",
     "start": "node server/index.js"
   },
   "keywords": [],

@@ -5,7 +5,9 @@
    shown are sample data by design, so there is no live source to pick.
    ==================================================================== */
 
-require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
+/* override: the app's own .env wins over a stale shell export (a GEMINI_API_KEY
+   in ~/.zshrc hid the real key). Hosts with no .env file are unaffected. */
+require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env'), override: true, quiet: true });
 
 const source = 'sample';
 
@@ -48,10 +50,39 @@ function cleanDatabaseUrl(value) {
 
 const databaseUrl = cleanDatabaseUrl(process.env.DATABASE_URL);
 
+/* The hosted key is read here and nowhere else, and never reaches the page:
+   /api/source answers with booleans only. */
+const groqApiKey = (process.env.GROQ_API_KEY || '').trim();
+
+/* Optional pilot allowlist for research questions. Comma-separated account
+   ids, read here only: the ids never leave the server, and /api/source answers
+   about the signed-in account with a boolean. Empty means no restriction. */
+const { parseAccountIds } = require('../use-cases/research-access');
+const researchAccountIds = parseAccountIds(process.env.RAG_PILOT_ACCOUNT_IDS);
+
 module.exports = {
     databaseUrl,
     cleanDatabaseUrl,
     source,
+    questionAnsweringEnabled: process.env.RAG_QUESTIONS_ENABLED === 'true',
+    researchAccountIds,
+    /* Research questions per signed-in account per Manila day. Empty or 0 = no limit. */
+    researchDailyLimit: Math.max(0, Math.floor(Number(process.env.RESEARCH_DAILY_LIMIT) || 0)),
+    groq: {
+        apiKey: groqApiKey,
+        model: (process.env.GROQ_MODEL || 'openai/gpt-oss-20b').trim(),
+        baseUrl: (process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1').trim(),
+        reasoningEffort: (process.env.GROQ_REASONING_EFFORT || 'low').trim(),
+        maxTokens: Number(process.env.GROQ_MAX_TOKENS) > 0 ? Number(process.env.GROQ_MAX_TOKENS) : 2048,
+        /* Tokens per day for the key. 200K is Groq's documented base for gpt-oss-20b;
+           set it to the number on your Groq limits page. 0 hides the bar. */
+        dailyTokenLimit: Math.max(0, Number(process.env.GROQ_DAILY_TOKEN_LIMIT ?? 200000) || 0)
+    },
+    /* Backup model, used only when Groq answers 429 or 503. No key, no backup. */
+    gemini: {
+        apiKey: (process.env.GEMINI_API_KEY || '').trim(),
+        model: (process.env.GEMINI_MODEL || 'gemini-3.5-flash').trim()
+    },
     port,
     google: {
         clientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),

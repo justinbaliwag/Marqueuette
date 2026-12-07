@@ -30,3 +30,22 @@ services:
       # (the service name on the line above becomes the web address).
       - key: GOOGLE_REDIRECT_URI
         sync: false
+      # Live research. Leave GROQ_API_KEY empty to keep research off.
+      - key: GROQ_API_KEY
+        sync: false
+      - key: RAG_QUESTIONS_ENABLED
+        sync: false
+      # Research questions per account per Manila day. Empty = no limit.
+      - key: RESEARCH_DAILY_LIMIT
+        sync: false
+      # Daily token limit of the Groq key, for the Settings > Data bar.
+      - key: GROQ_DAILY_TOKEN_LIMIT
+        sync: false
+      # Optional: comma-separated account ids allowed to research.
+      - key: RAG_PILOT_ACCOUNT_IDS
+        sync: false
+      # Backup model, used only when Groq answers 429 or 503.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false

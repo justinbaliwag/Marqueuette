@@ -13,6 +13,11 @@
      addHistory(accountId, entry)   → the save is ignored when the same
                                       query is already on top for them
      clearHistory(accountId)        → nothing
+     countResearchAttempts(accountId, since) → research questions asked since
+                                      that time (ms); kept apart from
+                                      history, so clearing history cannot
+                                      reset a daily limit
+     addResearchAttempt(accountId)  → nothing
 
    History rows carry the account's id, never its email, so the history
    table holds no personal data at all.
@@ -28,6 +33,9 @@ const path = require('path');
 const DATA_DIR = path.join(__dirname, '..', '.data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const HISTORY_FILE = path.join(DATA_DIR, 'history.json');
+const ATTEMPTS_FILE = path.join(DATA_DIR, 'research-attempts.json');
+/* Attempts older than this are dropped from the JSON file on the next write. */
+const ATTEMPTS_KEEP = 2 * 24 * 60 * 60 * 1000;
 const HISTORY_LIMIT = 50;
 const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
 
@@ -79,6 +87,16 @@ function jsonStore() {
         if (moved) writeHistory(raw);
         return raw;
     }
+    function readAttempts() {
+        try {
+            const raw = JSON.parse(fs.readFileSync(ATTEMPTS_FILE, 'utf8'));
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+            for (const key of Object.keys(raw)) if (!Array.isArray(raw[key])) delete raw[key];
+            return raw;
+        } catch (_) {
+            return {};
+        }
+    }
     function writeHistory(all) {
         ensureStore();
         const tmp = HISTORY_FILE + '.tmp';
@@ -123,17 +141,47 @@ function jsonStore() {
             if (!accountId) return [];
             const list = (readHistory()[String(accountId)] || [])
                 .slice(0, Math.min(Number(limit) || HISTORY_LIMIT, HISTORY_LIMIT));
-            return list.map(r => ({ query: r.query, cat: r.cat || 'brand', at: r.at || 0 }));
+            return list.map(r => ({
+                query: r.query, cat: r.cat || 'brand', at: r.at || 0,
+                ...(r.runId ? { runId: r.runId } : {})
+            }));
         },
         async addHistory(accountId, entry) {
             if (!accountId) return;
             const key = String(accountId);
             const all = readHistory();
             const list = all[key] || [];
-            if (list.some(r => String(r.query).toLowerCase() === String(entry.query).toLowerCase())) return;
+            if (list.some(r => !r.runId && String(r.query).toLowerCase() === String(entry.query).toLowerCase())) return;
             list.unshift({ query: entry.query, cat: entry.cat || 'brand', at: Date.now() });
             all[key] = list.slice(0, HISTORY_LIMIT);
             writeHistory(all);
+        },
+        async getResearchRun(accountId, runId) {
+            if (!accountId) return null;
+            return (readHistory()[String(accountId)] || []).find(row => row.runId === runId) || null;
+        },
+        async saveResearchRun(accountId, entry) {
+            if (!accountId) return null;
+            const all = readHistory();
+            const key = String(accountId);
+            const list = all[key] || [];
+            const existing = list.find(row => row.runId === entry.runId);
+            if (existing) return existing;
+            const row = { ...entry, at: Date.now() };
+            all[key] = [row, ...list].slice(0, HISTORY_LIMIT);
+            writeHistory(all);
+            return row;
+        },
+        async deleteResearchRun(accountId, runId) {
+            if (!accountId) return false;
+            const all = readHistory();
+            const key = String(accountId);
+            const list = all[key] || [];
+            const remaining = list.filter(row => row.runId !== runId);
+            if (remaining.length === list.length) return false;
+            all[key] = remaining;
+            writeHistory(all);
+            return true;
         },
         async clearHistory(accountId) {
             if (!accountId) return;
@@ -142,6 +190,23 @@ function jsonStore() {
             if (!all[key]) return;
             delete all[key];
             writeHistory(all);
+        },
+        async countResearchAttempts(accountId, since) {
+            const list = readAttempts()[String(accountId)] || [];
+            return list.filter(at => at >= since).length;
+        },
+        async addResearchAttempt(accountId) {
+            const now = Date.now();
+            const all = readAttempts();
+            for (const key of Object.keys(all)) {
+                all[key] = all[key].filter(at => at > now - ATTEMPTS_KEEP);
+                if (!all[key].length) delete all[key];
+            }
+            (all[String(accountId)] ||= []).push(now);
+            ensureStore();
+            const tmp = ATTEMPTS_FILE + '.tmp';
+            fs.writeFileSync(tmp, JSON.stringify(all), 'utf8');
+            fs.renameSync(tmp, ATTEMPTS_FILE);
         }
     };
 }
@@ -184,7 +249,16 @@ function postgresStore(pool) {
                 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS avatar TEXT;
                 ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS account_id TEXT;
                 ALTER TABLE comparisons ADD COLUMN IF NOT EXISTS account_id TEXT;
+                ALTER TABLE comparisons ADD COLUMN IF NOT EXISTS run_id UUID;
+                ALTER TABLE comparisons ADD COLUMN IF NOT EXISTS snapshot JSONB;
                 CREATE INDEX IF NOT EXISTS comparisons_account_idx ON comparisons (account_id, created_at DESC);
+                CREATE UNIQUE INDEX IF NOT EXISTS comparisons_research_run_idx ON comparisons (account_id, run_id);
+                CREATE TABLE IF NOT EXISTS research_attempts (
+                    id         BIGSERIAL PRIMARY KEY,
+                    account_id TEXT NOT NULL,
+                    created_at TIMESTAMPTZ DEFAULT now()
+                );
+                CREATE INDEX IF NOT EXISTS research_attempts_account_idx ON research_attempts (account_id, created_at);
                 /* Old rows filed under an email (the earlier shape) move to the
                    account id. Guarded, because a fresh database has no such
                    column and an unguarded UPDATE would fail the whole build. */
@@ -323,18 +397,21 @@ function postgresStore(pool) {
             await ensureSchema();
             const cap = Math.min(Number(limit) || HISTORY_LIMIT, HISTORY_LIMIT);
             const res = await pool.query(
-                `SELECT query, category, created_at FROM comparisons
-                  WHERE account_id = $1 ORDER BY created_at DESC LIMIT $2`,
+                `SELECT query, category, created_at, run_id FROM comparisons
+                  WHERE account_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2`,
                 [String(accountId), cap]
             );
-            return res.rows.map(r => ({ query: r.query, cat: r.category || 'brand', at: r.created_at.getTime() }));
+            return res.rows.map(r => ({
+                query: r.query, cat: r.category || 'brand', at: r.created_at.getTime(),
+                ...(r.run_id ? { runId: r.run_id } : {})
+            }));
         },
         async addHistory(accountId, entry) {
             if (!accountId) return;
             await ensureSchema();
             const key = String(accountId);
             const seen = await pool.query(
-                `SELECT 1 FROM comparisons WHERE account_id = $1 AND lower(query) = lower($2) LIMIT 1`,
+                `SELECT 1 FROM comparisons WHERE account_id = $1 AND run_id IS NULL AND lower(query) = lower($2) LIMIT 1`,
                 [key, entry.query]
             );
             if (seen.rows.length) return;
@@ -343,10 +420,60 @@ function postgresStore(pool) {
                 [key, entry.query, entry.cat || 'brand']
             );
         },
+        async getResearchRun(accountId, runId) {
+            if (!accountId) return null;
+            await ensureSchema();
+            const result = await pool.query(
+                `SELECT query, category, created_at, run_id, snapshot
+                   FROM comparisons WHERE account_id = $1 AND run_id = $2`,
+                [String(accountId), runId]
+            );
+            const row = result.rows[0];
+            return row ? {
+                runId: row.run_id, query: row.query, cat: row.category,
+                at: row.created_at.getTime(), snapshot: row.snapshot
+            } : null;
+        },
+        async saveResearchRun(accountId, entry) {
+            if (!accountId) return null;
+            await ensureSchema();
+            await pool.query(
+                `INSERT INTO comparisons (account_id, query, category, run_id, snapshot)
+                 VALUES ($1, $2, $3, $4, $5) ON CONFLICT (account_id, run_id) DO NOTHING`,
+                [String(accountId), entry.query, entry.cat, entry.runId, entry.snapshot]
+            );
+            return this.getResearchRun(accountId, entry.runId);
+        },
+        async deleteResearchRun(accountId, runId) {
+            if (!accountId) return false;
+            await ensureSchema();
+            const result = await pool.query(
+                `DELETE FROM comparisons WHERE account_id = $1 AND run_id = $2`,
+                [String(accountId), runId]
+            );
+            return result.rowCount > 0;
+        },
         async clearHistory(accountId) {
             if (!accountId) return;
             await ensureSchema();
             await pool.query(`DELETE FROM comparisons WHERE account_id = $1`, [String(accountId)]);
+        },
+        async countResearchAttempts(accountId, since) {
+            await ensureSchema();
+            const { rows } = await pool.query(
+                `SELECT count(*)::int AS n FROM research_attempts WHERE account_id = $1 AND created_at >= to_timestamp($2 / 1000.0)`,
+                [String(accountId), since]
+            );
+            return rows[0].n;
+        },
+        async addResearchAttempt(accountId) {
+            await ensureSchema();
+            /* Old rows go in the same trip, so the table stays a few days deep. */
+            await pool.query(
+                `WITH gone AS (DELETE FROM research_attempts WHERE created_at < now() - interval '2 days')
+                 INSERT INTO research_attempts (account_id) VALUES ($1)`,
+                [String(accountId)]
+            );
         }
     };
 }

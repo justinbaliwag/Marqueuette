@@ -27,14 +27,17 @@ Marqueuette/
 server/                  (the back end, same shape as the browser side)
 ├── index.js             (entry point: just starts the server)
 ├── composition/app.js   (the one place that joins everything together)
-├── edge/routes.js       (web routes: source, posts, explain, auth)
-├── use-cases/           (what the app does: explain-decision)
+├── edge/routes.js       (web routes: source, posts, explain, questions, usage, auth)
+├── use-cases/           (what the app does: explain-decision, research answers,
+│                         daily research limit, token usage)
+├── adapters/            (Groq model, Wikipedia, GDELT, Hacker News, Statcounter)
 ├── store/index.js       (picks the store: Postgres if DATABASE_URL is set, else JSON)
 ├── store/post-store.js  (JSON store: saved posts in data/posts.json)
 ├── store/postgres-store.js (Postgres store: the same reads, real tables)
 ├── store/account-store.js  (accounts, sessions and per-account history)
 ├── config/settings.js   (the one settings file)
 ├── auth.js              (local sign up / sign in / guest + Google)
+│                         guests see demo use cases only, never live research
 ├── .data/               (local accounts file, git-ignored)
 └── data/posts.json      (posts already saved in the store)
 css/
@@ -65,8 +68,7 @@ js/
 ├── script-landing-map.js    (draws the landing map, asks the rules for the label)
 ├── auth.js                  (Sign-in sheet on the landing page)
 └── mqt-ext.js               (small page extras)
-tests/
-└── domain.test.js       (rules tested alone, no browser: npm test)
+tests/                   (16 files, all mocked: no network, no model: npm test)
 index.html                 (Structure & semantic markup only)
 package.json               (scripts and dependencies)
 package-lock.json          (exact package versions, keep it in Git)
@@ -143,9 +145,12 @@ project knows which one is live.
 | Setup | What is used | Where it lives |
 |---|---|---|
 | No `.env` (fresh clone) | JSON files | `server/data/posts.json` for posts, `server/.data/` for accounts, sessions and history |
-| `.env` with `DATABASE_URL` | Postgres | Tables for posts, accounts, sessions and per-account history |
+| `.env` with `DATABASE_URL` | Postgres | Tables for posts, accounts, sessions, per-account history and research attempts |
 
 History is filed under each account's internal id, never the email address.
+Research attempts for the daily limit are kept apart from history
+(`server/.data/research-attempts.json` without a database), so clearing history
+does not reset them.
 
 ---
 
@@ -168,3 +173,28 @@ Here is the sign-in sheet on the live site, with the Google button showing.
 
 ![Sign up sheet on the live site, with the Continue with Google button](docs/signup.png)
 
+---
+
+## 6. Live Research (optional)
+
+Demo mode needs no keys: anyone can open the predefined sample use cases. Any
+other prompt is live research, which needs a signed-in account and a Groq key.
+Guests who type their own question are asked to sign up or sign in.
+
+* Set `GROQ_API_KEY` and `RAG_QUESTIONS_ENABLED=true` in `.env`, then restart.
+  With no key, research and the comparison summary stay off.
+* Sources: Wikipedia and its pageviews, GDELT news, Hacker News and Statcounter.
+* `RESEARCH_DAILY_LIMIT` caps research questions per account per day (midnight
+  to midnight, Asia/Manila). Leave it blank for no limit. Every attempt counts.
+* `GROQ_DAILY_TOKEN_LIMIT` drives the token bar in Settings > Data.
+* `GEMINI_API_KEY` and `GEMINI_MODEL` add a backup model: when Groq answers
+  429 or 503, the same call is retried once on Gemini. Each answer records
+  which model wrote it.
+* Charts are chosen by code from the planner's label: bars for totals, a line
+  for a daily trend, and a "metric not available" note for figures such as
+  sales that no connected source publishes.
+* `RAG_PILOT_ACCOUNT_IDS` optionally limits research to listed account ids.
+
+Every setting is described in `.env.example`. On Render, set the values in the
+dashboard (`render.yaml` lists them) and set `DATABASE_URL`, or accounts and
+research counts are lost on each redeploy.

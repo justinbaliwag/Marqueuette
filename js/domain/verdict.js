@@ -12,12 +12,40 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (D) {
     'use strict';
 
-    /* Shares of the talk, biggest first. */
-    function rankShares(profiles) {
+    const clampPct = v => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+
+    /* Whole percents that add up to exactly 100: floor everyone, then hand the
+       leftover points to the biggest fractions first. Rounding each share on its
+       own gives 33/33/33 or 34/34/33, which is why the donut and the verdict card
+       used to disagree by a point. */
+    function allocatePct(values) {
+        const total = values.reduce((s, v) => s + v, 0);
+        if (total <= 0) return values.map(() => 0);
+        const exact = values.map(v => (v / total) * 100);
+        const pcts = exact.map(Math.floor);
+        let left = 100 - pcts.reduce((s, p) => s + p, 0);
+        exact
+            .map((v, i) => ({ i, frac: v % 1, v }))
+            .sort((a, b) => b.frac - a.frac || b.v - a.v || a.i - b.i)
+            .forEach(x => { if (left > 0) { pcts[x.i] += 1; left -= 1; } });
+        return pcts;
+    }
+
+    /* Shares of one metric (mentions unless told otherwise), biggest first.
+       `shares` keeps the order it was given, so a caller can look up one
+       entity; `ranked` is the same rows sorted. This is the only place shares
+       are worked out, so every card showing the same metric shows one number. */
+    function rankShares(profiles, valueOf) {
         const list = profiles || [];
-        const total = list.reduce((s, e) => s + e.mentions, 0) || 1;
-        const shares = list.map(e => ({ e, pct: Math.round(e.mentions / total * 100) }));
-        return { total, ranked: shares.slice().sort((a, b) => b.pct - a.pct) };
+        const read = valueOf || (e => e.mentions);
+        const values = list.map(e => Math.max(0, Number(read(e)) || 0));
+        const pcts = allocatePct(values);
+        const shares = list.map((e, i) => ({ e, value: values[i], pct: pcts[i] }));
+        return {
+            total: values.reduce((s, v) => s + v, 0),
+            shares,
+            ranked: shares.slice().sort((a, b) => b.pct - a.pct || b.value - a.value)
+        };
     }
 
     /* "Jollibee and McDo and KFC" reads badly, so cap the spoken list. */
@@ -53,8 +81,11 @@
         const bestV = list.slice().sort((a, b) => b.velocity - a.velocity)[0];
         const bestC = list.slice().sort((a, b) => b.commentRatio - a.commentRatio)[0];
         return [
-            ['How people feel', `${bestS.name} gets the friendliest talk (${bestS.sentiment >= 0 ? '+' : ''}${bestS.sentiment}% more positive than negative).`],
-            ['How fast it grows', `${bestV.name} is growing fastest today (${bestV.velocity >= 100 ? '+' : ''}${bestV.velocity}% in 24 hours).`],
+            /* Both scores keep the scale the charts draw them on: net sentiment
+               runs -100..+100 and velocity is a 0-100 sample score, so neither
+               line can be read as a measured percentage. */
+            ['How people feel', `${bestS.name} gets the friendliest talk (net sentiment ${bestS.sentiment >= 0 ? '+' : ''}${bestS.sentiment} on -100 to +100).`],
+            ['How fast it grows', `${bestV.name} has the fastest-moving talk (velocity score ${clampPct(bestV.velocity)}/100).`],
             ['Who replies most', `${bestC.name} has the liveliest comment section (${bestC.commentRatio}/100 replies per like).`]
         ];
     }

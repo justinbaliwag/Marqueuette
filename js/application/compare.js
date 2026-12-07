@@ -18,6 +18,7 @@
         needTwo: 'needTwo',
         unknown: 'unknown',
         mixedKinds: 'mixedKinds',
+        tooMany: 'tooMany',
         ok: 'ok'
     };
 
@@ -26,7 +27,11 @@
         const rules = D || (root.WSTDomain || {});
 
         function run(queryStr, category) {
-            const names = rules.parsePromptEntities(queryStr);
+            // Read one past the limit so too many names are refused, not silently cut.
+            const names = rules.parsePromptEntities(queryStr, rules.MAX_COMPARE + 1);
+            if (names.length > rules.MAX_COMPARE) {
+                return { kind: GOALS.tooMany, keep: names.slice(0, rules.MAX_COMPARE), max: rules.MAX_COMPARE };
+            }
 
             if (names.length < 2) {
                 const first = names[0] || 'Jollibee';

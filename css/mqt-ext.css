@@ -498,14 +498,6 @@
   border-color: var(--mqt-emerald, #38e596);
 }
 
-.mqt-ext-wrapper .mqt-map-note {
-  margin: 0 auto 26px;
-  color: var(--mqt-muted);
-  font-size: 12px;
-  letter-spacing: .01em;
-  opacity: .8;
-}
-
 .mqt-ext-wrapper .mqt-cta-action {
   position: relative;
   z-index: 2;

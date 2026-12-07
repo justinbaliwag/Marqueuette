@@ -408,6 +408,7 @@ router.post('/signout', async (req, res) => {
    and back in brings the list back; a guest has no history at all.
    ------------------------------------------------------------------------ */
 const HISTORY_CAP = 50;
+const { validRunId, savedResearchResult } = require('./use-cases/research-snapshot');
 
 /* History is keyed by the account's id, never by its email. Sessions made
    before that change carry no id, so look one up once and use it. */
@@ -424,6 +425,7 @@ async function historyKey(session) {
 }
 
 router.get('/history', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
     const s = await currentUser(req);
     if (!s) return res.json({ ok: true, signedIn: false, history: [] });
     try {
@@ -432,6 +434,45 @@ router.get('/history', async (req, res) => {
     } catch (err) {
         console.error('Could not read the comparison history:', err.message);
         res.status(503).json({ ok: false, reason: 'History is unavailable right now.' });
+    }
+});
+
+async function getResearchRun(session, runId) {
+    const row = await accounts.getResearchRun(await historyKey(session), runId);
+    return row?.snapshot?.version === 1 ? row : null;
+}
+
+async function saveResearchRun(session, entry) {
+    return accounts.saveResearchRun(await historyKey(session), entry);
+}
+
+router.get('/history/research/:runId', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const session = await currentUser(req);
+    if (!session) return res.status(401).json({ reason: 'Sign in to view your research.' });
+    const runId = req.params.runId;
+    if (!validRunId(runId)) return res.status(404).json({ reason: 'Saved research not found.' });
+    try {
+        const row = await getResearchRun(session, runId.toLowerCase());
+        if (!row) return res.status(404).json({ reason: 'Saved research not found.' });
+        return res.json({ question: row.query, result: savedResearchResult(row) });
+    } catch {
+        return res.status(503).json({ reason: 'Saved research is unavailable right now.' });
+    }
+});
+
+router.delete('/history/research/:runId', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const session = await currentUser(req);
+    if (!session) return res.status(401).json({ reason: 'Sign in to remove your research.' });
+    const runId = req.params.runId;
+    if (!validRunId(runId)) return res.status(404).json({ reason: 'Saved research not found.' });
+    try {
+        const deleted = await accounts.deleteResearchRun(await historyKey(session), runId.toLowerCase());
+        if (!deleted) return res.status(404).json({ reason: 'Saved research not found.' });
+        return res.json({ ok: true });
+    } catch {
+        return res.status(503).json({ reason: 'Saved research is unavailable right now.' });
     }
 });
 
@@ -636,4 +677,11 @@ router.get('/google/callback', async (req, res) => {
     }
 });
 
-module.exports = { router, checkEmail };
+/* The account's own immutable id — the same key history is filed under, so a
+   rule that must not depend on an email (the research pilot list) asks for it
+   here. It is null when the account cannot be read. */
+module.exports = {
+    router, checkEmail, currentUser, getResearchRun, saveResearchRun, accountId: historyKey,
+    countResearchAttempts: (accountId, since) => accounts.countResearchAttempts(accountId, since),
+    addResearchAttempt: accountId => accounts.addResearchAttempt(accountId)
+};

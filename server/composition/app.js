@@ -12,8 +12,46 @@ const path = require('path');
 const settings = require('../config/settings');
 const auth = require('../auth');
 const routes = require('../edge/routes');
+const { createGroq, logCall } = require('../adapters/groq');
+const { createGemini, logCall: logGeminiCall } = require('../adapters/gemini');
+const { createFailover } = require('../adapters/model-failover');
+const { createTokenUsage } = require('../use-cases/token-usage');
+const { searchWikipedia, loadWikipediaExtracts, resolveWikipediaArticles, loadWikipediaPageviews } = require('../adapters/wikipedia');
+const { searchRecentNews } = require('../adapters/gdelt');
+const { loadEntityFacts } = require('../adapters/wikidata');
+const { searchDiscussions } = require('../adapters/hacker-news');
+const { createQuestionAnswer } = require('../use-cases/answer-question');
+const { createResearchAccess } = require('../use-cases/research-access');
+const { createResearchLimit } = require('../use-cases/research-limit');
+const { createAttentionComparison } = require('../use-cases/compare-attention');
+const { loadUsageShare } = require('../adapters/statcounter');
+/* One model call for every use case. With no Groq key this is undefined, so
+   research simply stays off. */
+const tokenUsage = createTokenUsage({ dailyLimit: settings.groq.dailyTokenLimit });
+const groq = createGroq({ ...settings.groq, onCall(call) { logCall(call); tokenUsage.record(call); } });
+const gemini = createGemini({ ...settings.gemini, onCall(call) { logGeminiCall(call); tokenUsage.record(call); } });
+/* Groq first; on its 429 or 503 the same call is retried once on Gemini. */
+const models = createFailover({
+    primary: groq && { generate: groq, label: 'Groq · ' + settings.groq.model },
+    backup: gemini && { generate: gemini, label: 'Gemini · ' + settings.gemini.model }
+});
+const generate = models.generate;
+/* Each research answer records which model(s) wrote it. */
+const withModels = answer => answer && (async question => {
+    const { result, models: used } = await models.track(() => answer(question));
+    return { ...result, models: used };
+});
+const compareAttention = createAttentionComparison({ resolveArticles: resolveWikipediaArticles, loadPageviews: loadWikipediaPageviews });
 
-function createApp() {
+function createApp({
+    answerQuestion = settings.questionAnsweringEnabled && generate
+        ? withModels(createQuestionAnswer({ generate, search: searchWikipedia, loadExtracts: loadWikipediaExtracts, loadFacts: loadEntityFacts, searchNews: searchRecentNews, searchDiscussions, compareAttention, loadUsageShare })) : undefined,
+    researchAccess = createResearchAccess(settings.researchAccountIds),
+    usage = tokenUsage,
+    researchLimit = createResearchLimit({
+        limit: settings.researchDailyLimit, count: auth.countResearchAttempts, add: auth.addResearchAttempt
+    })
+} = {}) {
     const app = express();
     /* Hosted behind a proxy (Render, Heroku, any load balancer), the visitor's
        real address arrives in X-Forwarded-For. Trusting exactly one hop makes
@@ -48,7 +86,7 @@ function createApp() {
         next();
     });
 
-    app.use('/api', routes.createRoutes(auth.router));
+    app.use('/api', routes.createRoutes(auth, { answerQuestion, researchAccess, usage, researchLimit }));
 
     // Serve the app itself so the login cookie works (file:// pages cannot keep one).
     // Only the folders the page needs are public: server code, node_modules,

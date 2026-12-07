@@ -177,9 +177,6 @@
             if (event.key === 'Escape') hide();
         });
 
-        const note = document.getElementById('mapSampleNote');
-        if (note) note.hidden = !stats.isSample(worldRegions);
-
         if (map.load && !map.loaded) map.load();
 
         // The engine measures its container when it loads, which can be before

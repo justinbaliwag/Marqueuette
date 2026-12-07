@@ -543,7 +543,7 @@
         if (state.user && window.mqLoadHistory) window.mqLoadHistory();
     }
 
-    async function signOut() {
+    async function signOut(message) {
         try { await signOutRequest(); } catch (_) {}
         state.user = null;
         state.guest = false;
@@ -559,9 +559,12 @@
         if (window.showHeroLanding) window.showHeroLanding();
         setMode('signin');
         openSheet('signin');
-        say('You are signed out. Sign in again whenever you are ready.', 'ok');
+        say(typeof message === 'string' ? message : 'You are signed out. Sign in again whenever you are ready.', 'ok');
     }
     window.mqSignOut = signOut;
+    window.addEventListener('mq:session-expired', () => {
+        if (state.user) signOut('Your session ended. Sign in again to continue.');
+    });
 
     /* What the sidebar profile shows: the signed-in account, or null for guest. */
     window.mqAccount = () => state.user;

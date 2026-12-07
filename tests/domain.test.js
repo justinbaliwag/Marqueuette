@@ -54,10 +54,26 @@ test('two known names compare cleanly', () => {
 
 test('shares add up and the leader is first', () => {
     const profiles = [demo.entities.alpha, demo.entities.beta];
-    const { ranked, total } = D.rankShares(profiles);
+    const { ranked, shares, total } = D.rankShares(profiles);
     assert.strictEqual(total, 1000);
     assert.strictEqual(ranked[0].e.name, 'Alpha');
     assert.strictEqual(ranked[0].pct, 60);
+    // `shares` keeps the order given, so a caller can look one entity up.
+    assert.deepStrictEqual(shares.map(s => s.e.name), ['Alpha', 'Beta']);
+});
+
+test('shares always total 100, and can read any one metric', () => {
+    const three = [{ mentions: 10 }, { mentions: 10 }, { mentions: 10 }];
+    const sum = list => D.rankShares(list).shares.reduce((s, r) => s + r.pct, 0);
+    assert.strictEqual(sum(three), 100);
+    assert.strictEqual(sum([{ mentions: 1 }, { mentions: 2 }]), 100);
+    assert.deepStrictEqual(D.rankShares(three).shares.map(s => s.pct), [34, 33, 33]);
+    // No volume at all: no shares to hand out, and no divide-by-zero.
+    assert.deepStrictEqual(D.rankShares([{ mentions: 0 }, { mentions: 0 }]).shares.map(s => s.pct), [0, 0]);
+
+    const engage = D.rankShares([{ mentions: 10, eng: 1 }, { mentions: 10, eng: 3 }], e => e.eng);
+    assert.deepStrictEqual(engage.shares.map(s => s.pct), [25, 75]);
+    assert.strictEqual(engage.total, 4);
 });
 
 test('two names get the donut chart, three get bars', () => {
@@ -79,4 +95,27 @@ test('map counts are the same every run', () => {
     assert.strictEqual(D.formatCount(96200), '96,200');
     assert.strictEqual(D.labelFor(regions, 'Philippines', 'PH'), 'Philippines \u2014 96,200 users');
     assert.strictEqual(D.usersFor(regions, 'ZZ'), D.usersFor(regions, 'ZZ'));
+});
+
+test('"or" joins two names, and questions are told apart from matchups', () => {
+    assert.deepStrictEqual(D.parsePromptEntities('Jollibee or McDo'), ['Jollibee', 'McDo']);
+    const reported = 'Which has the crunchiest chicken mcdonals philippines or jollibee philippines?';
+    assert.strictEqual(D.looksLikeQuestion(reported), true);
+    assert.strictEqual(D.looksLikeQuestion('How do Jollibee and McDo compare'), true);
+    assert.strictEqual(D.looksLikeQuestion('best fried chicken chain in metro manila'), true);
+    assert.strictEqual(D.looksLikeQuestion('Jollibee vs McDo'), false);
+    assert.strictEqual(D.looksLikeQuestion('Compare KKOPI, BigBrew and JustCoffee'), false);
+    assert.strictEqual(D.looksLikeQuestion('Taco Bell vs Chipotle'), false);
+    assert.strictEqual(D.looksLikeQuestion(''), false);
+});
+
+test('breadcrumb label truncates past 40 characters and keeps the full title', () => {
+    const D = require('../js/domain/matchup');
+    assert.deepEqual(D.crumbLabel('Jollibee vs McDo'), { text: 'Jollibee vs McDo', full: 'Jollibee vs McDo' });
+    const long = 'Jollibee vs McDo vs KFC vs Mang Inasal vs X'; // 43 chars
+    const c = D.crumbLabel(long);
+    assert.equal(c.full, long);
+    assert.ok(c.text.length <= 40);
+    assert.ok(c.text.endsWith('…'));
+    assert.equal(D.crumbLabel('x'.repeat(40)).text, 'x'.repeat(40));
 });

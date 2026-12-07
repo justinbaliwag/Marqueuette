@@ -23,8 +23,15 @@
         let data = {};
         try { data = await res.json(); } catch (_) {}
         if (!res.ok) {
+            /* A rejected session means the server forgot this login (restart,
+               expiry, or another tab signed in). Tell the page so it stops
+               showing a signed-in view the server no longer honours. */
+            if (res.status === 401 && !/^\/(me|signin|signup|check-email|signout)$/.test(path)
+                && root.dispatchEvent && typeof root.CustomEvent === 'function') {
+                root.dispatchEvent(new root.CustomEvent('mq:session-expired'));
+            }
             throw Object.assign(new Error(data.reason || 'Request failed'), {
-                data, status: res.status
+                data, status: res.status, retryAfter: res.headers?.get?.('Retry-After') || null
             });
         }
         return data;
@@ -90,9 +97,16 @@
                 try { await call(API, '/history', postBody({ query, cat })); } catch (_) {}
                 return true;
             },
-            async clearHistory() {
-                try { await call(API, '/history/clear', postBody({})); } catch (_) {}
-                return true;
+            clearHistory() {
+                return call(API, '/history/clear', postBody({}));
+            },
+            openResearch(runId) {
+                return call(API, '/history/research/' + encodeURIComponent(runId), { credentials: 'include' });
+            },
+            removeResearch(runId) {
+                return call(API, '/history/research/' + encodeURIComponent(runId), {
+                    method: 'DELETE', credentials: 'include'
+                });
             },
             changePassword(currentPassword, newPassword) {
                 return call(API, '/password', postBody({ currentPassword, newPassword }));
@@ -105,6 +119,9 @@
 
     function createSourceInfo() {
         return {
+            askQuestion(question, category, requestId) {
+                return call('', '/api/questions', postBody({ question, category, requestId }));
+            },
             async info() {
                 try {
                     return await call('', '/api/source', {});

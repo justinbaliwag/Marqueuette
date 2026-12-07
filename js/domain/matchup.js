@@ -13,10 +13,10 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (D) {
     'use strict';
 
-    const MAX_COMPARE = 5; // how many entities can be compared at once
+    const MAX_COMPARE = 4; // how many entities can be compared at once
 
     /* Words that join two names instead of naming one. */
-    const CONNECTORS = new Set(['vs', 'versus', 'and']);
+    const CONNECTORS = new Set(['vs', 'versus', 'and', 'or']);
     const LEAD_IN = /^(?:compare|benchmark|analyze|analyse)$/i;
 
     /* "vs." -> "vs", "," -> "" — punctuation never belongs to a name. */
@@ -71,8 +71,8 @@
         /* A name is never allowed to keep joining words at its edges,
            however many were typed ("and and Huawei" is just Huawei). */
         const clean = String(rawName || '')
-            .replace(/^(?:(?:vs|versus|and)\s+)+/i, '')
-            .replace(/(?:\s+(?:vs|versus|and))+$/i, '')
+            .replace(/^(?:(?:vs|versus|and|or)\s+)+/i, '')
+            .replace(/(?:\s+(?:vs|versus|and|or))+$/i, '')
             .replace(/\s+/g, ' ')
             .trim();
         const key = clean.toLowerCase();
@@ -87,7 +87,27 @@
         };
     }
 
+    /* Does a prompt read as a question for research rather than a list of names
+       to chart? A question mark, a question word up front, or a "name" too long
+       to be one all mean it is a question. */
+    const QUESTION_START = /^(?:which|what|who|whose|why|how|when|where|is|are|was|were|does|do|did|can|could|should|would|will|has|have)\b/i;
+    function looksLikeQuestion(q) {
+        const text = String(q || '').trim();
+        if (!text) return false;
+        if (text.includes('?') || QUESTION_START.test(text)) return true;
+        return parsePromptEntities(text).some(name => name.split(/\s+/).length > 4);
+    }
+
+    /* Breadcrumb text for a comparison title: cut with an ellipsis past max
+       characters; full is the whole title for the tooltip. */
+    function crumbLabel(title, max = 40) {
+        const full = String(title || '').trim();
+        return { text: full.length > max ? full.slice(0, max - 1).trimEnd() + '\u2026' : full, full };
+    }
+
+    D.crumbLabel = crumbLabel;
     D.MAX_COMPARE = MAX_COMPARE;
+    D.looksLikeQuestion = looksLikeQuestion;
     D.parsePromptEntities = parsePromptEntities;
     D.resolveEntity = resolveEntity;
 });

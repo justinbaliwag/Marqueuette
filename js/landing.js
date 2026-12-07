@@ -1,4 +1,4 @@
-/* Marqueuette landing: one-section-per-scroll paging, sticky header, scroll reveals (IntersectionObserver), typewriter
+/* Marqueuette landing: native scrolling, sticky header, scroll reveals (IntersectionObserver), typewriter
    Sections (in order): 1 hero · 2 pain point + shift · 3 how it works · 4 roles · 5 final CTA */
 (() => {
     'use strict';
@@ -6,7 +6,6 @@
     if (!landing) return;
     window.__pvReady = true;
 
-    const root = document.documentElement;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const canAnimate = !reduced && 'IntersectionObserver' in window;
     const $ = sel => landing.querySelector(sel);
@@ -15,142 +14,15 @@
     const shell = document.getElementById('appShell');
     if (shell && !landing.classList.contains('is-hidden')) shell.inert = true;
 
-    /* ---------- The five scroll "pages" ---------- */
     const heroSection = document.getElementById('pvTop');
-    const pages = [
-        heroSection,                       // 1 benefit-driven statement
-        document.getElementById('pvOverview'), // 2 pain point + the shift
-        document.getElementById('pvHow'),      // 3 how it works
-        $('.mqt-ext-roles'),               // 4 who is it for
-        $('.mqt-ext-page')                 // 5 call to action
-    ].filter(Boolean);
-    const lastIdx = pages.length - 1;
-    const ctaPage = pages[lastIdx];
-
-    const viewH = () => landing.clientHeight;
-    const pageTop = i => pages[i].getBoundingClientRect().top - landing.getBoundingClientRect().top + landing.scrollTop;
-    const pageBottom = i => pageTop(i) + pages[i].offsetHeight;
-    const currentIndex = () => {
-        const mid = landing.scrollTop + viewH() / 2;
-        let idx = 0;
-        pages.forEach((_, i) => { if (pageTop(i) <= mid) idx = i; });
-        return idx;
-    };
-
-    /* ---------- One gesture = one section ---------- */
-    const GLIDE_MS = 850;
-    let animating = false;
-    let animTimer = 0;
-    const WHEEL_PAUSE_MS = 120;   // a gap this long always counts as a new gesture
-    let lastWheelAt = 0;
-    let jumpAbs = 0;              // strength of the delta that started the current jump
-
-    const lockFor = ms => {
-        animating = true;
-        clearTimeout(animTimer);
-        animTimer = setTimeout(() => { animating = false; }, ms);
-    };
-
-    const goTo = (i, dir = 1) => {
-        i = Math.max(0, Math.min(lastIdx, i));
-        let top = pageTop(i);
-        // coming back up into a page taller than the screen: land on its bottom edge
-        if (dir < 0 && pages[i].offsetHeight > viewH() + 2) top = pageBottom(i) - viewH();
-        lockFor(reduced ? 80 : GLIDE_MS);
-        landing.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' });
-    };
-
-    /* dy > 0 = forward. A page taller than the screen (small laptops / phones)
-       scrolls inside itself first, then the next gesture moves to the next page. */
-    const move = (dy, fresh, kbd = false) => {
-        if (animating) return;
-        const idx = currentIndex();
-        const st = landing.scrollTop;
-        const vh = viewH();
-        const top = pageTop(idx);
-        const bottom = pageBottom(idx);
-
-        if (dy > 0) {
-            if (bottom - (st + vh) > 2) {
-                landing.scrollTo({ top: Math.min(st + dy, bottom - vh), behavior: kbd ? (reduced ? 'auto' : 'smooth') : 'instant' });
-            } else if (fresh && idx < lastIdx) {
-                goTo(idx + 1, 1);
-            }
-        } else {
-            if (st - top > 2) {
-                landing.scrollTo({ top: Math.max(st + dy, top), behavior: kbd ? (reduced ? 'auto' : 'smooth') : 'instant' });
-            } else if (fresh && idx > 0) {
-                goTo(idx - 1, -1);
-            }
-        }
-    };
-
-    landing.addEventListener('wheel', e => {
-        if (e.ctrlKey) return;                                   // pinch-zoom
-        if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;     // horizontal (role tabs)
-        let dy = e.deltaY;
-        if (!dy) return;
-        if (e.deltaMode === 1) dy *= 16;
-        else if (e.deltaMode === 2) dy *= viewH();
-
-        const now = performance.now();
-        const abs = Math.abs(dy);
-        // A new jump is allowed after a real pause, or when the wheel is still at
-        // least as strong as the one that started the last jump: a mouse wheel
-        // repeats the same delta every notch, so spinning keeps paging notch by
-        // notch, while trackpad momentum only ever gets weaker and cannot chain
-        // a second jump of its own.
-        const fresh = now - lastWheelAt > WHEEL_PAUSE_MS || abs >= jumpAbs * 0.85;
-        lastWheelAt = now;
-
-        // a section is gliding to its position: swallow the input
-        if (animating) { e.preventDefault(); return; }
-
-        // Section taller than the screen and still has room in this direction:
-        // let the browser scroll it natively (smooth, no JS fighting the snap).
-        const idx = currentIndex();
-        const room = dy > 0
-            ? pageBottom(idx) - (landing.scrollTop + viewH())
-            : landing.scrollTop - pageTop(idx);
-        if (room > abs + 2) return;
-
-        // At / near the edge: snap exactly to the edge, or move to the next section
-        e.preventDefault();
-        if (fresh) jumpAbs = abs;
-        move(dy, fresh);
-    }, { passive: false });
-
-    document.addEventListener('keydown', e => {
-        if (landing.classList.contains('is-hidden') || landing.inert) return;
-        if (root.classList.contains('mq-auth-lock') || root.classList.contains('splash-lock')) return;
-        if (e.altKey || e.ctrlKey || e.metaKey) return;
-        const t = e.target;
-        if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')) return;
-
-        const vh = viewH();
-        let handled = true;
-        switch (e.key) {
-            case 'ArrowDown': move(vh * 0.4, true, true); break;
-            case 'ArrowUp': move(-vh * 0.4, true, true); break;
-            case 'PageDown': move(vh * 0.85, true, true); break;
-            case 'PageUp': move(-vh * 0.85, true, true); break;
-            case ' ':
-                if (t && t.closest && t.closest('button, a, [role="tab"]')) { handled = false; break; }
-                move(e.shiftKey ? -vh * 0.85 : vh * 0.85, true, true);
-                break;
-            case 'Home': goTo(0, -1); break;
-            case 'End': goTo(lastIdx, 1); break;
-            default: handled = false;
-        }
-        if (handled) e.preventDefault();
-    });
+    const ctaPage = $('.mqt-ext-page');
 
     /* ---------- Header: frosted glass & show top CTA only when no main CTA is visible ---------- */
     const header = document.getElementById('pvHeader');
 
     const onScroll = () => {
         const scrollY = landing.scrollTop;
-        const vh = viewH();
+        const vh = landing.clientHeight;
         header.classList.toggle('is-scrolled', scrollY > 8);
 
         // Past the top hero CTA
@@ -180,11 +52,12 @@
         el.addEventListener('click', e => {
             e.preventDefault();
             const target = el.dataset.scrollTo;
-            if (target === 'top') { goTo(0, -1); return; }
-            const t = landing.querySelector(target);
-            const i = pages.indexOf(t);
-            if (i >= 0) goTo(i, 1);
-            else if (t) t.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+            const behavior = reduced ? 'auto' : 'smooth';
+            if (target === 'top') {
+                landing.scrollTo({ top: 0, behavior });
+            } else {
+                landing.querySelector(target)?.scrollIntoView({ behavior, block: 'start' });
+            }
         });
     });
 
