@@ -25,6 +25,9 @@
    With DATABASE_URL set the accounts and sessions live in the hosted
    database, so a redeploy on a host that wipes its disk no longer
    throws away sign-ups. Without it, the same JSON file as before.
+
+   Nothing is decided by this file as it loads: the composition root hands
+   createAccountStore() the address and the Postgres driver.
    ==================================================================== */
 
 const fs = require('fs');
@@ -478,12 +481,13 @@ function postgresStore(pool) {
     };
 }
 
-const settings = require('../config/settings');
-
-function createAccountStore() {
-    const url = settings.databaseUrl;
-    if (!url) return jsonStore();
-    const { Pool } = require('pg');
+/* The store no longer reads settings or loads the database driver itself.
+   server/composition/app.js hands it the address and the driver it chose, so
+   plugging in another account store never means editing this file. */
+function createAccountStore({ databaseUrl, Pool } = {}) {
+    if (!databaseUrl) return jsonStore();
+    if (!Pool) throw new Error('createAccountStore: a Pool is required when databaseUrl is set');
+    const url = databaseUrl;
     const pool = new Pool({
         connectionString: url,
         ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false },

@@ -38,8 +38,18 @@ const explainDecision = createExplainDecision({ findPosts: (query, limit) => sto
 /* Saved posts and their counts travel to the edge as a use case, so the edge
    itself never names a store. */
 const postQueries = createPostQueries({ postStore: store });
-/* The login router gets its account store from here too. */
-const authRouter = auth.createAuthRouter({ accountStore: assertPort('AccountStore', require('../store/account-store').createAccountStore()) });
+/* The login router gets its account store from here too. createAuth hands
+   back both the session service ("who is signed in?") and the HTTP router. */
+const identity = auth.createAuth({
+    accountStore: assertPort('AccountStore', require('../store/account-store').createAccountStore({
+        databaseUrl: settings.databaseUrl,
+        /* The driver is loaded only when there really is a database to talk to,
+           so a fresh clone with no database needs no pg install here. */
+        ...(settings.databaseUrl ? { Pool: require('pg').Pool } : {})
+    }))
+});
+const authRouter = identity.router;
+const sessions = identity.sessions;
 const { loadUsageShare } = require('../adapters/statcounter');
 /* One model call for every use case. With no Groq key this is undefined, so
    research simply stays off. */
@@ -69,7 +79,7 @@ function createApp({
     /* One explain action for the whole app, built above from the store. */
     explain = explainDecision,
     researchLimit = createResearchLimit({
-        limit: settings.researchDailyLimit, count: auth.countResearchAttempts, add: auth.addResearchAttempt
+        limit: settings.researchDailyLimit, count: sessions.countResearchAttempts, add: sessions.addResearchAttempt
     })
 } = {}) {
     const app = express();
@@ -109,7 +119,7 @@ function createApp({
         next();
     });
 
-    app.use('/api', routes.createRoutes(auth, {
+    app.use('/api', routes.createRoutes(sessions, {
         answerQuestion, explainDecision: explain, researchAccess, usage, researchLimit,
         postQueries, authRouter,
         /* Read once here: what this deployment's data is. The question cap

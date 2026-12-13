@@ -1,7 +1,7 @@
 # Marqueuette — what the assessment says to fix, and what is still open
 
 Checked against the code in this folder on the day this file was written.
-Result: **items 1, 2, 3, 5 and 6 are fixed. Item 4 is still open.**
+Result: **items 1 to 6 are all fixed.**
 
 The frontend (`js/domain`, `js/application`, `js/ports`, `js/adapters`,
 `js/composition`) does follow ports-and-adapters and needs no work.
@@ -73,23 +73,30 @@ exports `createAuthRouter({ accountStore })`, and composition builds the
   account store and hands it in. A test can now pass a fake store without
   touching settings or the environment.
 
-## 4. `auth.js` is one 687-line module with no layer  · large
+## 4. `auth.js` is one 687-line module with no layer  · FIXED
 
-- **Where:** `server/auth.js` — 687 lines (confirmed).
-- **Now:** it holds the Express router, crypto, DNS lookups and account
-  rules in one file. Requires: `crypto`, `dns`, `express`,
-  `./store/account-store`, `./use-cases/research-snapshot` (line 411),
-  `./config/settings` (line 512, mid-file).
-- **Why it matters most:** identity is the most security-sensitive code
-  here, and it cannot be replaced (e.g. by an OIDC provider) without
-  rewriting the whole file.
-- **Fix:** split it into
-  - `edge/` — the Express router only,
-  - `use-cases/` — account and session rules,
-  - `store/account-store.js` — persistence,
-  - small adapters behind the crypto and DNS checks.
-- **Done when:** the router file only translates HTTP to use-case calls,
-  and session rules can be tested with a fake account store.
+- **Where:** `server/auth.js`
+- **Was:** 619 lines holding the Express router, crypto, DNS lookups and
+  account rules in one file.
+- **Now:** it is a ~130-line assembly point. Each job lives on its own:
+  - `server/use-cases/email-rules.js` — is this a real inbox? Pure rules;
+    the mail lookup is handed in (no `dns`, no `require` at all).
+  - `server/use-cases/passwords.js` — scramble and check a password. Pure
+    rules; the scrypt and constant-time compare are handed in.
+  - `server/edge/session-service.js` — the signed-in session, its cookie,
+    and what is filed under the account (history, saved research).
+  - `server/edge/auth-router.js` — the HTTP routes only. It loads express
+    and a sibling use case, nothing else: no settings file, no store, no
+    DNS. Google's ID token check sits here, because crypto is an edge tool.
+  - `server/auth.js` — `createAuth({ accountStore })` returns the session
+    service and the router. Composition builds it once.
+- **Done:** `server/composition/app.js` builds the login through
+  `createAuth({ accountStore })` and passes `identity.sessions` to the edge
+  and to the research limit, so the edge no longer receives the whole auth
+  module — just the session service it needs. `tests/auth-login.test.js`
+  runs the real sign-up → sign-in → password → profile → history → sign-out
+  path over HTTP against a fake in-memory store, and checks the guests who
+  must be turned away, so the rules can now be changed with a net under them.
 
 ## 5. `edge/routes.js` talks to `auth` and `store` directly  · FIXED
 
@@ -123,13 +130,9 @@ exports `createAuthRouter({ accountStore })`, and composition builds the
 
 ## Suggested order
 
-Items 1, 2, 3, 5 and 6 are done. Only item 4 is left: splitting the big
-`auth.js` into an edge router, session rules in use cases, and small adapters
-behind the crypto and DNS checks. It is worth doing on its own, carefully,
-because nothing in `tests/` covers the login path yet.
-
-Item 4 also sets up a move to Keycloak with OIDC. The frontend already has
-`AccountGateway`, so once identity sits behind an account port the rest of
-the app does not care where the identity comes from. With Kong in front,
-token checks would happen at the gateway and the app would only need an
-adapter that reads the verified identity.
+All six items are done. The login split (item 4) left three shared pieces in
+place for the move to Keycloak with OIDC: `createAuth({ accountStore })` can be
+swapped for an identity adapter, the edge only asks `sessions` who is signed in,
+and the frontend already has `AccountGateway`. With Kong in front, token checks
+would happen at the gateway and the app would only need an adapter that reads
+the verified identity.
