@@ -4,10 +4,7 @@
     /* The account door wired in js/composition/app.js. Every account request
        in this file goes through it, so the page never learns server paths. */
     function accountDoor() {
-        if (window.WST && window.WST.account) return window.WST.account;
-        const adapters = window.WSTAdapters || {};
-        if (!window.__mqAccount) window.__mqAccount = adapters.createAccountGateway();
-        return window.__mqAccount;
+        return window.WST.account;
     }
 
     /* ==================== 1. APPLE FLUID INTERFACE PHYSICS ENGINE (SPRING + RUBBERBAND + PROJECTION) ==================== */
@@ -785,34 +782,13 @@
         const list = state.activeProfiles;
         if (!list || list.length < 2) return;
 
-        const payload = {
-            query: state.activeQuery,
-            profiles: list.map(e => ({
-                name: e.name, mentions: e.mentions, sentiment: e.sentiment,
-                velocity: e.velocity, commentRatio: e.commentRatio
-            }))
-        };
-
-        const explainer = window.WST && window.WST.explain;
-        if (explainer) {
-            explainer.run(list, state.activeQuery)
-                .then(data => {
-                    if (!data || !data.ok) return;
-                    showExplanation(document.getElementById('verdictWhy'), data.summary || data.answer, data.chart, data.note, data.evidence);
-                })
-                .catch(() => {});
-            return;
-        }
-
-        const gateway = (window.WSTAdapters || {}).createExplainGateway;
-        if (gateway) {
-            gateway().explain(payload)
-                .then(data => {
-                    if (!data || !data.ok) return;
-                    showExplanation(document.getElementById('verdictWhy'), data.summary || data.answer, data.chart, data.note, data.evidence);
-                })
-                .catch(() => {});
-        }
+        /* The explain action wired in js/composition/app.js. */
+        window.WST.explain.run(list, state.activeQuery)
+            .then(data => {
+                if (!data || !data.ok) return;
+                showExplanation(document.getElementById('verdictWhy'), data.summary || data.answer, data.chart, data.note, data.evidence);
+            })
+            .catch(() => {});
     }
 
     /* The explainer only keeps the posts it found now, for the full report.
@@ -1660,9 +1636,8 @@
        quota line and Settings → Data. Measured numbers only come from here;
        the meter's token figure is a labelled estimate of the typed text. ===== */
     const usageMath = () => window.WSTDomain.usageMeter;
-    const usageStorage = (() => {
-        try { return window.localStorage; } catch (_) { return { getItem: () => null, setItem() {} }; }
-    })();
+    /* The device's small memory, wired in js/composition/app.js. */
+    const usageStorage = window.WST.preferences;
     let usageUi = usageMath().loadUsageUi(usageStorage);
     const usageStore = {
         usage: null, research: null, ok: null, polling: false, inFlight: 0,
@@ -1672,12 +1647,11 @@
         refresh() {
             if (this.pending) return this.pending;
             const request = ++this.seq;
-            this.pending = fetch('/api/usage', { credentials: 'same-origin', cache: 'no-store' })
-                .then(res => { if (!res.ok) throw new Error('usage ' + res.status); return res.json(); })
+            this.pending = window.WST.usage.read()
                 .then(body => {
                     if (request !== this.seq) return;
-                    this.usage = body.usage || null;
-                    this.research = body.research || null;
+                    this.usage = body.usage;
+                    this.research = body.research;
                     this.ok = true;
                 })
                 .catch(() => { if (request === this.seq) this.ok = false; })
@@ -2331,7 +2305,7 @@
     const EMPTY_PROFILE = { first: 'Guest', last: '', email: '', img: '' };
     function guestProfile() {
         try {
-            const g = JSON.parse(localStorage.getItem(GUEST_PROFILE_KEY) || 'null');
+            const g = JSON.parse(window.WST.preferences.getItem(GUEST_PROFILE_KEY) || 'null');
             if (!g || typeof g !== 'object') return { ...EMPTY_PROFILE };
             return {
                 first: (typeof g.first === 'string' && g.first) ? g.first : 'Guest',
@@ -2345,13 +2319,13 @@
     }
     function keepGuestProfile(p) {
         try {
-            localStorage.setItem(GUEST_PROFILE_KEY, JSON.stringify({
+            window.WST.preferences.setItem(GUEST_PROFILE_KEY, JSON.stringify({
                 first: p.first || '', last: p.last || '', email: p.email || '', img: p.img || ''
             }));
         } catch (_) {}
     }
     function dropGuestProfile() {
-        try { localStorage.removeItem(GUEST_PROFILE_KEY); } catch (_) {}
+        try { window.WST.preferences.removeItem(GUEST_PROFILE_KEY); } catch (_) {}
     }
 
     function profileFields() {

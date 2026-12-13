@@ -6,7 +6,12 @@
    no database, no file system, no crypto, no DNS, no adapters.
 
    The HTTP edge is checked too: it may speak HTTP, but it must never
-   load a store, a settings file or the auth module by itself.
+   load a store, a settings file, crypto or timers by itself.
+
+   Beyond the core, the whole server and the whole browser app are checked
+   for the direction of their dependencies: only composition reads settings,
+   adapters and stores never load a use case, and the browser's UI scripts
+   reach the network and storage only through ports.
 
    This test reads the real source files and fails if one of them starts
    reaching for those things, so a shortcut added in a hurry cannot
@@ -27,9 +32,9 @@ const CORE_FOLDERS = [
     path.join(ROOT, 'server', 'edge')
 ];
 
-/* The edge is the only layer allowed to load the web framework, and the one
-   place a request id may be minted. */
-const EDGE_ALLOWED_MODULES = ['express', 'crypto'];
+/* The edge is the only layer allowed to load the web framework. Crypto, DNS
+   and files stay out: identity, sessions and ids arrive from composition. */
+const EDGE_ALLOWED_MODULES = ['express'];
 
 /* The edge gets settings, session rules and stores handed in by composition,
    so it never loads a settings file, a store folder or the auth module. */
@@ -166,8 +171,8 @@ test('a bad require would be caught (the checker is not toothless)', () => {
     assert.deepEqual(
         violationsByFolder(['express', '../store', '../auth', '../config/settings', 'node:crypto'], 'edge')
             .map(b => b.specifier),
-        ['../store', '../auth', '../config/settings'],
-        'the edge may load express only, and nothing naming a store, auth or settings'
+        ['../store', '../auth', '../config/settings', 'node:crypto'],
+        'the edge may load express only, and nothing naming a store, auth, settings or crypto'
     );
 });
 
@@ -194,4 +199,143 @@ test('the explain use case is built with its reader instead of loading one', () 
         /function createExplainDecision/.test(source),
         'explain-decision.js must export a factory that takes findPosts'
     );
+});
+
+/* ------------------------------------------------------------------ */
+/* Direction of dependencies across the whole server                   */
+/* ------------------------------------------------------------------ */
+
+const SERVER = path.join(ROOT, 'server');
+
+/* Every .js file under a folder, recursively. */
+function allFiles(folder) {
+    const out = [];
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        const full = path.join(folder, entry.name);
+        if (entry.isDirectory()) out.push(...allFiles(full));
+        else if (entry.name.endsWith('.js')) out.push(full);
+    }
+    return out;
+}
+
+/* The layer a server file belongs to: the folder right under server/. */
+const layerOf = file => path.relative(SERVER, file).split(path.sep)[0];
+
+/* The layer a relative require points into, or null for a bare module. */
+function targetLayer(file, specifier) {
+    if (!specifier.startsWith('.')) return null;
+    const target = path.resolve(path.dirname(file), specifier);
+    const rel = path.relative(SERVER, target);
+    if (rel.startsWith('..')) return null;
+    return rel.split(path.sep)[0];
+}
+
+/* Which layers each layer may load. Anything else is an upward or sideways
+   reach that the composition root is supposed to do instead. */
+const MAY_LOAD = {
+    'use-cases': ['use-cases', 'ports'],
+    adapters: ['adapters', 'ports'],
+    store: ['store', 'ports'],
+    edge: ['edge', 'use-cases', 'ports'],
+    ports: ['ports'],
+    config: ['config']
+};
+
+test('every server layer only loads the layers it is allowed to', () => {
+    const failures = [];
+    for (const file of allFiles(SERVER)) {
+        const layer = layerOf(file);
+        const allowed = MAY_LOAD[layer];
+        if (!allowed) continue;                       // composition and index.js load anything
+        for (const spec of specifiersOf(fs.readFileSync(file, 'utf8'))) {
+            const target = targetLayer(file, spec);
+            if (target && !allowed.includes(target)) {
+                failures.push(path.relative(ROOT, file) + " (" + layer + ") loads '" + spec + "' (" + target + ')');
+            }
+        }
+    }
+    assert.deepEqual(failures, [], 'Layers reached the wrong way:\n  ' + failures.join('\n  '));
+});
+
+test('only the composition root reads settings', () => {
+    const failures = [];
+    for (const file of allFiles(SERVER)) {
+        const layer = layerOf(file);
+        if (layer === 'composition' || layer === 'config' || layer === 'index.js') continue;
+        for (const spec of specifiersOf(fs.readFileSync(file, 'utf8'))) {
+            if (/(^|\/)settings$/.test(spec)) failures.push(path.relative(ROOT, file) + " loads '" + spec + "'");
+        }
+    }
+    assert.deepEqual(failures, [], 'Settings must be handed in by composition:\n  ' + failures.join('\n  '));
+});
+
+test('nothing sits loose in server/ except the entry point', () => {
+    const loose = fs.readdirSync(SERVER, { withFileTypes: true })
+        .filter(entry => entry.isFile() && entry.name.endsWith('.js') && entry.name !== 'index.js')
+        .map(entry => entry.name);
+    assert.deepEqual(loose, [], 'Every file belongs to a layer. Loose files: ' + loose.join(', '));
+});
+
+test('loading a server module starts nothing (no timers at load time)', () => {
+    const failures = [];
+    for (const file of allFiles(SERVER)) {
+        const layer = layerOf(file);
+        if (layer === 'composition' || layer === 'index.js') continue;
+        const source = fs.readFileSync(file, 'utf8');
+        /* A timer is fine inside a function; a top-level one starts at require. */
+        for (const line of source.split('\n')) {
+            if (/^(setInterval|setTimeout)\(/.test(line) || /^[\w.]+\.startCleanup\(\)/.test(line)) {
+                failures.push(path.relative(ROOT, file) + ': ' + line.trim());
+            }
+        }
+    }
+    assert.deepEqual(failures, [], 'Timers must be started by composition:\n  ' + failures.join('\n  '));
+});
+
+/* ------------------------------------------------------------------ */
+/* The browser app                                                     */
+/* ------------------------------------------------------------------ */
+
+const JS = path.join(ROOT, 'js');
+
+/* Source with comments removed, so a sentence about fetch() is not a call. */
+function code(source) {
+    return source
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .split('\n')
+        .map(line => line.replace(/(^|\s)\/\/.*$/, ''))
+        .join('\n');
+}
+
+/* What only an adapter may touch: the network, storage and the DOM. */
+const OUTSIDE_WORLD = [
+    [/\bfetch\s*\(/, 'fetch()'],
+    [/\bXMLHttpRequest\b/, 'XMLHttpRequest'],
+    [/\blocalStorage\b/, 'localStorage'],
+    [/\bsessionStorage\b/, 'sessionStorage']
+];
+
+test('the browser core (domain and application) never touches the outside world', () => {
+    const failures = [];
+    for (const folder of ['domain', 'application']) {
+        for (const file of allFiles(path.join(JS, folder))) {
+            const source = code(fs.readFileSync(file, 'utf8'));
+            for (const [pattern, name] of OUTSIDE_WORLD.concat([[/\bdocument\./, 'document'], [/\bWSTAdapters\b/, 'WSTAdapters']])) {
+                if (pattern.test(source)) failures.push(path.relative(ROOT, file) + ' uses ' + name);
+            }
+        }
+    }
+    assert.deepEqual(failures, [], 'The browser core reached outside:\n  ' + failures.join('\n  '));
+});
+
+test('the browser pages reach the network and storage only through ports', () => {
+    const failures = [];
+    const pages = fs.readdirSync(JS).filter(name => name.endsWith('.js'));   // js/*.js are the UI scripts
+    for (const name of pages) {
+        const source = code(fs.readFileSync(path.join(JS, name), 'utf8'));
+        for (const [pattern, label] of OUTSIDE_WORLD.concat([[/\bWSTAdapters\b/, 'WSTAdapters']])) {
+            if (pattern.test(source)) failures.push('js/' + name + ' uses ' + label + ' directly');
+        }
+    }
+    assert.deepEqual(failures, [], 'UI scripts must go through js/composition:\n  ' + failures.join('\n  '));
 });

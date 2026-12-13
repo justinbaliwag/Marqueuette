@@ -17,7 +17,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const express = require('express');
 
-const { createAuth } = require('../server/auth');
+const { buildIdentity } = require('../server/composition/identity');
 
 /* --------------------------- the fake store --------------------------- */
 /* The same jobs as server/store/account-store.js, held in Maps instead of
@@ -100,7 +100,7 @@ async function serve() {
     const app = express();
     app.set('trust proxy', 1);
     app.use(express.json({ limit: '3mb' }));
-    const identity = createAuth({ accountStore: store });
+    const identity = buildIdentity({ accountStore: store, sessionTtl: 60 * 60 * 1000, startTimers: false });
     app.use('/api/auth', identity.router);
     const server = app.listen(0);
     await new Promise(resolve => server.once('listening', resolve));

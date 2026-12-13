@@ -11,22 +11,27 @@
 (() => {
     'use strict';
 
+    /* What this page remembers goes through the stores wired in
+       js/composition/app.js, so it never touches the browser's storage. */
+    const prefs = window.WST.preferences;   // kept on this device
+    const tab = window.WST.tabStore;        // kept for this tab only
+
     const GUEST_KEY = 'marqueuette_guest';
     const PENDING_KEY = 'marqueuette_pending_view';
     // Old names, kept only so someone already signed in stays signed in.
     const LEGACY_GUEST_KEY = 'marqueuet_guest';
     const LEGACY_PENDING_KEY = 'marqueuet_pending_view';
     try {
-        if (!localStorage.getItem(GUEST_KEY) && localStorage.getItem(LEGACY_GUEST_KEY) === '1') {
-            localStorage.setItem(GUEST_KEY, '1');
-            localStorage.removeItem(LEGACY_GUEST_KEY);
+        if (!prefs.getItem(GUEST_KEY) && prefs.getItem(LEGACY_GUEST_KEY) === '1') {
+            prefs.setItem(GUEST_KEY, '1');
+            prefs.removeItem(LEGACY_GUEST_KEY);
         }
     } catch (_) {}
     try {
-        const oldPending = sessionStorage.getItem(LEGACY_PENDING_KEY);
-        if (oldPending && !sessionStorage.getItem(PENDING_KEY)) {
-            sessionStorage.setItem(PENDING_KEY, oldPending);
-            sessionStorage.removeItem(LEGACY_PENDING_KEY);
+        const oldPending = tab.getItem(LEGACY_PENDING_KEY);
+        if (oldPending && !tab.getItem(PENDING_KEY)) {
+            tab.setItem(PENDING_KEY, oldPending);
+            tab.removeItem(LEGACY_PENDING_KEY);
         }
     } catch (_) {}
 
@@ -184,7 +189,7 @@
 
     function endGuest() {
         state.guest = false;
-        try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
+        try { prefs.removeItem(GUEST_KEY); } catch (_) {}
         paintChip();
     }
 
@@ -308,10 +313,7 @@
     /* Every account request goes through the account door wired in
        js/composition/app.js, so this page never learns the server's paths. */
     function accounts() {
-        if (window.WST && window.WST.account) return window.WST.account;
-        const adapters = window.WSTAdapters || {};
-        if (!window.__mqAccount) window.__mqAccount = adapters.createAccountGateway();
-        return window.__mqAccount;
+        return window.WST.account;
     }
 
     async function signIn(email, password) {
@@ -348,7 +350,7 @@
                 : await signIn(email, password);
             state.user = r.user;
             state.guest = false;
-            try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
+            try { prefs.removeItem(GUEST_KEY); } catch (_) {}
             paintChip();
             if (state.mode === 'signup') {
                 // Sign-up ends on the success message: the account exists, so the
@@ -390,7 +392,7 @@
         }
         say('Opening Google…');
         try {
-            if (!sessionStorage.getItem(PENDING_KEY)) sessionStorage.setItem(PENDING_KEY, 'compare');
+            if (!tab.getItem(PENDING_KEY)) tab.setItem(PENDING_KEY, 'compare');
         } catch (_) {}
         // Server-side flow: the browser leaves for Google and comes back signed in.
         window.location.assign(accounts().googleStartUrl());
@@ -399,7 +401,7 @@
     guestBtn.addEventListener('click', () => {
         state.guest = true;
         state.user = null;
-        try { localStorage.setItem(GUEST_KEY, '1'); } catch (_) {}
+        try { prefs.setItem(GUEST_KEY, '1'); } catch (_) {}
         paintChip();
         closeSheet();
         enterApp();
@@ -457,8 +459,8 @@
     function enterApp() {
         let view = 'compare';
         try {
-            const pending = sessionStorage.getItem(PENDING_KEY);
-            if (pending) { view = pending; sessionStorage.removeItem(PENDING_KEY); }
+            const pending = tab.getItem(PENDING_KEY);
+            if (pending) { view = pending; tab.removeItem(PENDING_KEY); }
         } catch (_) {}
         if (window.enterWorkspace) window.enterWorkspace(view);
         /* A fresh sign-in starts on the visit list, so the account's saved
@@ -472,7 +474,7 @@
             if (window.enterWorkspace) window.enterWorkspace(targetView, ev);
             return;
         }
-        try { sessionStorage.setItem(PENDING_KEY, targetView || 'compare'); } catch (_) {}
+        try { tab.setItem(PENDING_KEY, targetView || 'compare'); } catch (_) {}
         openSheet('signup');
     }
     window.mqRequestAuth = gate;
@@ -533,7 +535,7 @@
             // server not running: still allow guest browsing
         }
         if (!state.user) {
-            try { state.guest = localStorage.getItem(GUEST_KEY) === '1'; } catch (_) {}
+            try { state.guest = prefs.getItem(GUEST_KEY) === '1'; } catch (_) {}
         }
         paintChip();
         if (window.__mqGuest) window.__mqGuest = state.guest || !!state.user;
@@ -551,7 +553,7 @@
         nameInput.value = '';
         passInput.value = '';
         confirmInput.value = '';
-        try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
+        try { prefs.removeItem(GUEST_KEY); } catch (_) {}
         /* The saved list belongs to the account that just left this page. */
         if (window.mqResetHistory) window.mqResetHistory();
         if (window.mqResetProfile) window.mqResetProfile();
@@ -667,7 +669,7 @@
         if (auth === 'google') {
             await restore();
             if (state.user) {
-                try { localStorage.removeItem(GUEST_KEY); } catch (_) {}
+                try { prefs.removeItem(GUEST_KEY); } catch (_) {}
                 paintChip();
                 if (window.paintAccount) window.paintAccount();
                 /* Straight into the workspace. Opening the sheet here again

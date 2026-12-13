@@ -13,11 +13,9 @@
    settings already cleaned. Loading a file must not decide anything.
    ==================================================================== */
 
-const settings = require('../config/settings');
-
 /* Builds the store for the address it is given, and says which kind it
    built so /api/store/stats can tell the truth about it. */
-function createStore({ databaseUrl = settings.databaseUrl } = {}) {
+function createStore({ databaseUrl = '' } = {}) {
     if (databaseUrl) {
         /* The Postgres plug takes the cleaned address, so it never reads a
            half-pasted value straight out of the environment. */

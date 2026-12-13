@@ -4,11 +4,10 @@
    Translates web requests into calls on use cases built by the wiring
    file, and turns the answers back into HTTP. It is deliberately thin:
    read the request, check the shape, hand it to a use case, reply. It
-   loads no settings, no store and no auth module of its own.
+   loads no settings, no store, no crypto and no auth module of its own.
    ==================================================================== */
 
 const express = require('express');
-const { randomUUID } = require('node:crypto');
 
 /* What the edge is told at startup. Composition fills these in; the
    defaults keep a bare server answering "unavailable" instead of
@@ -57,7 +56,10 @@ function createRoutes(sessions = noSession, {
     researchLimit = createResearchLimit(),
     /* What this deployment's data is, read once by composition. */
     source = 'sample',
-    questionMaxLength = MAX_RESEARCH_QUESTION_LENGTH
+    questionMaxLength = MAX_RESEARCH_QUESTION_LENGTH,
+    /* Mints the id of a new research run. Composition hands one in; the
+       platform's own generator is the fallback, so the edge loads no crypto. */
+    newRunId = () => globalThis.crypto.randomUUID()
 } = {}) {
     const router = express.Router();
     let answering = false;
@@ -141,7 +143,7 @@ function createRoutes(sessions = noSession, {
             return res.status(400).json({ reason: 'Invalid research request ID.' });
         }
         const query = question.trim();
-        const runId = (requestId || randomUUID()).toLowerCase();
+        const runId = (requestId || newRunId()).toLowerCase();
         if (answering) return res.status(429).json({ reason: 'Research is busy. Try again shortly.' });
         answering = true;
         try {

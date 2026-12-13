@@ -11,7 +11,7 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.e
 
 const source = 'sample';
 
-/* Google sign-in reads its values here too, so auth.js never touches process.env. */
+/* Google sign-in reads its values here too, so the login wiring never touches process.env. */
 /* The redirect address is built from this port when none is given, so it is
    kept to a real-looking port instead of accepting anything a host passes. */
 const rawPort = String(process.env.PORT || '').trim();
@@ -57,15 +57,17 @@ const groqApiKey = (process.env.GROQ_API_KEY || '').trim();
 /* Optional pilot allowlist for research questions. Comma-separated account
    ids, read here only: the ids never leave the server, and /api/source answers
    about the signed-in account with a boolean. Empty means no restriction. */
-const { parseAccountIds } = require('../use-cases/research-access');
-const researchAccountIds = parseAccountIds(process.env.RAG_PILOT_ACCOUNT_IDS);
+const researchAccountIds = (process.env.RAG_PILOT_ACCOUNT_IDS || '').trim();
 
 module.exports = {
     databaseUrl,
     cleanDatabaseUrl,
     source,
     questionAnsweringEnabled: process.env.RAG_QUESTIONS_ENABLED === 'true',
+    /* Kept as the raw comma-separated text; the use case parses it. */
     researchAccountIds,
+    /* COOKIE_SECURE=true forces the secure flag for a site behind a proxy. */
+    cookieSecure: (process.env.COOKIE_SECURE || '').trim().toLowerCase() === 'true',
     /* Research questions per signed-in account per Manila day. Empty or 0 = no limit. */
     researchDailyLimit: Math.max(0, Math.floor(Number(process.env.RESEARCH_DAILY_LIMIT) || 0)),
     groq: {

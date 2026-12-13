@@ -1,7 +1,7 @@
 # Marqueuette — what the assessment says to fix, and what is still open
 
 Checked against the code in this folder on the day this file was written.
-Result: **items 1 to 6 are all fixed.**
+Result: **items 1 to 6 are all fixed, and a second pass (items 7 to 13 below) closed every remaining gap.**
 
 The frontend (`js/domain`, `js/application`, `js/ports`, `js/adapters`,
 `js/composition`) does follow ports-and-adapters and needs no work.
@@ -136,3 +136,21 @@ swapped for an identity adapter, the edge only asks `sessions` who is signed in,
 and the frontend already has `AccountGateway`. With Kong in front, token checks
 would happen at the gateway and the app would only need an adapter that reads
 the verified identity.
+
+---
+
+## Second pass: what was still open after items 1 to 6  · ALL FIXED
+
+| # | Gap found | Now |
+|---|---|---|
+| 7 | `edge/auth-router.js` held the account rules (sign-up, sign-in, password, profile, history) | Rules are in `use-cases/accounts.js` and `use-cases/comparison-history.js`. The router only reads the request, calls them and maps a result `code` to a status. |
+| 8 | `server/auth.js` sat outside every layer, read settings and hid a lazy singleton | Deleted. `server/composition/identity.js` builds the login once. Nothing loose is left in `server/` except `index.js`. |
+| 9 | `ResearchSource` port was a dead list matching nothing | Replaced by `ResearchSources` (the six real sources `answer-question` reads) and checked in composition, plus an `IdentityProvider` port for sign-in. |
+| 10 | Composition built everything at load time and held HTTP details | `createApp({ config, store, accountStore, identityProvider, usage, ... })` builds on demand and every plug can be replaced. Headers and static files moved to `edge/web-shell.js`. |
+| 11 | Config loaded a use case; session rules and crypto lived in the edge; Google token checks lived in the router | `config/settings.js` loads nothing from the core. Session rules are in `use-cases/sessions.js` (the edge keeps only the cookie). Google specifics are in `adapters/google-identity.js`. The edge loads express only. |
+| 12 | Architecture test only guarded `use-cases`, `domain` and `edge` | It now checks every server layer's allowed dependencies, that only composition reads settings, that nothing starts a timer at load time, and that the browser core and UI scripts never touch `fetch`, storage or `WSTAdapters`. |
+| 13 | `js/script.js` and `js/auth.js` called `fetch` and `localStorage` directly | New ports `UsageGateway` and `KeyValueStore` with adapters `js/adapters/usage-gateway.js` and `js/adapters/browser-storage.js`, wired in `js/composition/app.js` as `WST.usage`, `WST.preferences` and `WST.tabStore`. |
+
+Behaviour changes worth knowing: a Google sign-in now checks the email rules
+*before* saving the account (it used to save first, then check). Everything
+else behaves as before.

@@ -24,7 +24,10 @@
             'session', 'signIn', 'signUp', 'signOut', 'googleStartUrl', 'googleStatus',
             'history', 'rememberHistory', 'clearHistory', 'openResearch', 'removeResearch', 'changePassword'
         ],
-        SourceInfo: ['info', 'askQuestion']
+        SourceInfo: ['info', 'askQuestion'],
+        UsageGateway: ['read'],
+        /* Anything that remembers small values: getItem, setItem, removeItem. */
+        KeyValueStore: ['getItem', 'setItem', 'removeItem']
     };
 
     function assertPort(name, obj, methods) {

@@ -25,8 +25,11 @@ const PORTS = {
     ],
     /* One model that turns a prompt into text. */
     ModelGenerator: ['generate'],
-    /* A research source the answer use case reads from. */
-    ResearchSource: ['search', 'askQuestion']
+    /* Everything the research answer use case reads from: one function per
+       outside source. loadUsageShare is optional and is not listed. */
+    ResearchSources: ['search', 'loadExtracts', 'loadFacts', 'searchNews', 'searchDiscussions', 'compareAttention'],
+    /* The outside sign-in provider (Google today, Keycloak/OIDC tomorrow). */
+    IdentityProvider: ['ready', 'missing', 'newState', 'authorizationUrl', 'profileFromCode']
 };
 
 /* Names the missing methods instead of failing on the first request. */
