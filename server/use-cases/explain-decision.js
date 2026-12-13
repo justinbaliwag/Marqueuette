@@ -9,9 +9,11 @@
    No language model is called: the wording is written by rules, which
    means it works offline, costs nothing, and says the same thing every
    time you ask it the same question.
-   ==================================================================== */
 
-const store = require('../store');
+   The saved posts are handed in by the composition root, so this file
+   never loads a store of its own: it can run with a fake in a test, and
+   the shape of the real store stays the edge's business, not the core's.
+   ==================================================================== */
 
 /* Measured fields a match-up can be explained with. */
 const METRICS = {
@@ -20,6 +22,9 @@ const METRICS = {
     velocity: { label: 'how fast it is growing', unit: 'points in 24h' },
     commentRatio: { label: 'how lively the comments are', unit: 'replies per 100 likes' }
 };
+
+/* How many saved posts one explain request may read back. */
+const EXPLAIN_POST_LIMIT = 20;
 
 /**
  * Step 2 - the chart picker. Rules, not AI:
@@ -33,110 +38,129 @@ function chooseChart(data) {
     return 'split';
 }
 
-async function safeFind(query) {
-    try {
-        return await store.findPosts(query, 20);
-    } catch (_) {
-        return [];
+/**
+ * Build the explain action around a posts finder.
+ *
+ * @param {object} deps
+ * @param {(query: string, limit: number) => Promise<object[]>} deps.findPosts
+ *        reads saved posts matching the query; supplied by composition.
+ * @returns {{ explain: Function, retrieve: Function }}
+ */
+function createExplainDecision({ findPosts } = {}) {
+    if (typeof findPosts !== 'function') {
+        throw new TypeError('createExplainDecision needs a findPosts(query, limit) function.');
     }
-}
 
-/**
- * Step 1 - retrieval. Pull the saved posts for the entities in the
- * question and count how many each one actually shows up in.
- */
-async function retrieve(query, entities) {
-    const posts = await safeFind(query);
-    const names = (entities || []).map(e => String(e.name || e).toLowerCase());
+    /* A reading that throws must not sink the whole answer: the text and the
+       chart come from the profiles and only the evidence count depends on it. */
+    async function safeFind(query) {
+        try {
+            const posts = await findPosts(query, EXPLAIN_POST_LIMIT);
+            return Array.isArray(posts) ? posts : [];
+        } catch (_) {
+            return [];
+        }
+    }
 
-    const hits = names.map(name => ({
-        name,
-        mentions: posts.filter(p => (p.caption || '').toLowerCase().includes(name)).length
-    }));
+    /**
+     * Step 1 - retrieval. Pull the saved posts for the entities in the
+     * question and count how many each one actually shows up in.
+     */
+    async function retrieve(query, entities) {
+        const posts = await safeFind(query);
+        const names = (entities || []).map(e => String(e.name || e).toLowerCase());
 
-    return { posts, hits };
-}
+        const hits = names.map(name => ({
+            name,
+            mentions: posts.filter(p => (p.caption || '').toLowerCase().includes(name)).length
+        }));
 
-/**
- * The whole explain action: given already-computed profiles, return a
- * plain answer plus the chart the page should draw to back it up.
- */
-async function explain(query, profiles) {
-    const entities = (profiles || []).map(p => ({
-        name: p.name,
-        mentions: Number(p.mentions || 0),
-        sentiment: Number(p.sentiment || 0),
-        velocity: Number(p.velocity || 0),
-        commentRatio: Number(p.commentRatio || 0)
-    }));
+        return { posts, hits };
+    }
 
-    if (entities.length < 2) {
+    /**
+     * The whole explain action: given already-computed profiles, return a
+     * plain answer plus the chart the page should draw to back it up.
+     */
+    async function explain(query, profiles) {
+        const entities = (profiles || []).map(p => ({
+            name: p.name,
+            mentions: Number(p.mentions || 0),
+            sentiment: Number(p.sentiment || 0),
+            velocity: Number(p.velocity || 0),
+            commentRatio: Number(p.commentRatio || 0)
+        }));
+
+        if (entities.length < 2) {
+            return {
+                ok: false,
+                reason: 'Need at least two entities to explain a comparison.',
+                chart: 'none'
+            };
+        }
+
+        const retrieved = await retrieve(query, entities);
+        const chart = chooseChart({ entities });
+
+        const total = entities.reduce((s, e) => s + e.mentions, 0) || 1;
+        const ranked = [...entities].sort((a, b) => b.mentions - a.mentions);
+        const winner = ranked[0];
+        const runnerUp = ranked[1];
+        const sharePct = Math.round((winner.mentions / total) * 100);
+        const gap = sharePct - Math.round((runnerUp.mentions / total) * 100);
+
+        const friendliest = [...entities].sort((a, b) => b.sentiment - a.sentiment)[0];
+        const fastest = [...entities].sort((a, b) => b.velocity - a.velocity)[0];
+        const chattiest = [...entities].sort((a, b) => b.commentRatio - a.commentRatio)[0];
+
+        const lead = gap <= 2 ? 'are neck and neck' : `puts ${winner.name} ahead of ${runnerUp.name}`;
+
+        /* Name every entity's share, not just the top two, so a 3-5 way
+           comparison never reads as if the rest were not compared. */
+        const shareList = ranked
+            .map(e => `${e.name} ${Math.round((e.mentions / total) * 100)}%`)
+            .join(', ');
+
+        const sentences = [
+            `Share of the talk: ${shareList}.`,
+            `${winner.name} takes ${sharePct}% of the talk, which ${lead}${gap <= 2 ? ' with ' + runnerUp.name : ''}.`,
+            `${friendliest.name} has the ${METRICS.sentiment.label}: ${friendliest.sentiment}% ${METRICS.sentiment.unit}.`,
+            `${fastest.name} is ${METRICS.velocity.label} fastest: ${fastest.velocity} ${METRICS.velocity.unit}.`,
+            `${chattiest.name} has the liveliest comments: ${chattiest.commentRatio} ${METRICS.commentRatio.unit}.`,
+            `Backed by ${retrieved.posts.length} saved ${retrieved.posts.length === 1 ? 'post' : 'posts'} from the local store.`
+        ];
+
+        /* One short line for the card; `answer` keeps the full text for reports. */
+        const summary = `${shareList}. ${friendliest.name} feels friendlier` +
+            (fastest.name === friendliest.name ? ' and also grows fastest' : `, ${fastest.name} grows faster`) +
+            '.';
+
         return {
-            ok: false,
-            reason: 'Need at least two entities to explain a comparison.',
-            chart: 'none'
+            ok: true,
+            chart,
+            answer: sentences.join(' '),
+            summary,
+            paragraphs: sentences,
+            evidence: retrieved.posts.slice(0, 3).map(p => ({
+                author: p.author,
+                caption: p.caption,
+                url: p.url
+            })),
+            chartData: {
+                entities: entities.map(e => ({
+                    name: e.name,
+                    share: Math.round((e.mentions / total) * 100),
+                    sentiment: e.sentiment,
+                    velocity: e.velocity,
+                    commentRatio: e.commentRatio
+                }))
+            },
+            method: 'rules-v1',
+            note: 'Written by fixed rules from the same numbers the chart uses. No language model was called.'
         };
     }
 
-    const retrieved = await retrieve(query, entities);
-    const chart = chooseChart({ entities });
-
-    const total = entities.reduce((s, e) => s + e.mentions, 0) || 1;
-    const ranked = [...entities].sort((a, b) => b.mentions - a.mentions);
-    const winner = ranked[0];
-    const runnerUp = ranked[1];
-    const sharePct = Math.round((winner.mentions / total) * 100);
-    const gap = sharePct - Math.round((runnerUp.mentions / total) * 100);
-
-    const friendliest = [...entities].sort((a, b) => b.sentiment - a.sentiment)[0];
-    const fastest = [...entities].sort((a, b) => b.velocity - a.velocity)[0];
-    const chattiest = [...entities].sort((a, b) => b.commentRatio - a.commentRatio)[0];
-
-    const lead = gap <= 2 ? 'are neck and neck' : `puts ${winner.name} ahead of ${runnerUp.name}`;
-
-    /* Name every entity's share, not just the top two, so a 3-5 way
-       comparison never reads as if the rest were not compared. */
-    const shareList = ranked
-        .map(e => `${e.name} ${Math.round((e.mentions / total) * 100)}%`)
-        .join(', ');
-
-    const sentences = [
-        `Share of the talk: ${shareList}.`,
-        `${winner.name} takes ${sharePct}% of the talk, which ${lead}${gap <= 2 ? ' with ' + runnerUp.name : ''}.`,
-        `${friendliest.name} has the ${METRICS.sentiment.label}: ${friendliest.sentiment}% ${METRICS.sentiment.unit}.`,
-        `${fastest.name} is ${METRICS.velocity.label} fastest: ${fastest.velocity} ${METRICS.velocity.unit}.`,
-        `${chattiest.name} has the liveliest comments: ${chattiest.commentRatio} ${METRICS.commentRatio.unit}.`,
-        `Backed by ${retrieved.posts.length} saved ${retrieved.posts.length === 1 ? 'post' : 'posts'} from the local store.`
-    ];
-
-    /* One short line for the card; `answer` keeps the full text for reports. */
-    const summary = `${shareList}. ${friendliest.name} feels friendlier` +
-        (fastest.name === friendliest.name ? ' and also grows fastest' : `, ${fastest.name} grows faster`) +
-        '.';
-
-    return {
-        ok: true,
-        chart,
-        answer: sentences.join(' '),
-        summary,
-        paragraphs: sentences,
-        evidence: retrieved.posts.slice(0, 3).map(p => ({
-            author: p.author,
-            caption: p.caption,
-            url: p.url
-        })),
-        chartData: {
-            entities: entities.map(e => ({
-                name: e.name,
-                share: Math.round((e.mentions / total) * 100),
-                sentiment: e.sentiment,
-                velocity: e.velocity,
-                commentRatio: e.commentRatio
-            }))
-        },
-        method: 'rules-v1',
-        note: 'Written by fixed rules from the same numbers the chart uses. No language model was called.'
-    };
+    return { explain, retrieve };
 }
 
-module.exports = { explain, chooseChart, retrieve, METRICS };
+module.exports = { createExplainDecision, chooseChart, METRICS, EXPLAIN_POST_LIMIT };

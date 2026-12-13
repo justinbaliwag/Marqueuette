@@ -10,6 +10,8 @@ const express = require('express');
 const path = require('path');
 
 const settings = require('../config/settings');
+const { assertPort } = require('../ports/ports');
+const { createStore } = require('../store');
 const auth = require('../auth');
 const routes = require('../edge/routes');
 const { createGroq, logCall } = require('../adapters/groq');
@@ -24,6 +26,20 @@ const { createQuestionAnswer } = require('../use-cases/answer-question');
 const { createResearchAccess } = require('../use-cases/research-access');
 const { createResearchLimit } = require('../use-cases/research-limit');
 const { createAttentionComparison } = require('../use-cases/compare-attention');
+const { createExplainDecision } = require('../use-cases/explain-decision');
+const { createPostQueries } = require('../use-cases/post-queries');
+/* Which store this deployment writes into is decided here, once, when the app
+   is built — never by a file deciding for itself as it loads. */
+function buildStore(databaseUrl) {
+    return assertPort('PostStore', createStore({ databaseUrl }));
+}
+const store = buildStore(settings.databaseUrl);
+const explainDecision = createExplainDecision({ findPosts: (query, limit) => store.findPosts(query, limit) });
+/* Saved posts and their counts travel to the edge as a use case, so the edge
+   itself never names a store. */
+const postQueries = createPostQueries({ postStore: store });
+/* The login router gets its account store from here too. */
+const authRouter = auth.createAuthRouter({ accountStore: assertPort('AccountStore', require('../store/account-store').createAccountStore()) });
 const { loadUsageShare } = require('../adapters/statcounter');
 /* One model call for every use case. With no Groq key this is undefined, so
    research simply stays off. */
@@ -44,15 +60,22 @@ const withModels = answer => answer && (async question => {
 const compareAttention = createAttentionComparison({ resolveArticles: resolveWikipediaArticles, loadPageviews: loadWikipediaPageviews });
 
 function createApp({
+    /* Model calls are counted before the answer, so an empty or failed call
+       still spends one of the day's questions. */
     answerQuestion = settings.questionAnsweringEnabled && generate
         ? withModels(createQuestionAnswer({ generate, search: searchWikipedia, loadExtracts: loadWikipediaExtracts, loadFacts: loadEntityFacts, searchNews: searchRecentNews, searchDiscussions, compareAttention, loadUsageShare })) : undefined,
     researchAccess = createResearchAccess(settings.researchAccountIds),
     usage = tokenUsage,
+    /* One explain action for the whole app, built above from the store. */
+    explain = explainDecision,
     researchLimit = createResearchLimit({
         limit: settings.researchDailyLimit, count: auth.countResearchAttempts, add: auth.addResearchAttempt
     })
 } = {}) {
     const app = express();
+    /* A plug that does not fit its port should stop the app now, with the
+       missing method named, not on the first visitor's request. */
+    if (settings.questionAnsweringEnabled && generate) assertPort('ModelGenerator', { generate });
     /* Hosted behind a proxy (Render, Heroku, any load balancer), the visitor's
        real address arrives in X-Forwarded-For. Trusting exactly one hop makes
        req.ip and req.secure correct there, so the rate limit is per visitor
@@ -86,7 +109,13 @@ function createApp({
         next();
     });
 
-    app.use('/api', routes.createRoutes(auth, { answerQuestion, researchAccess, usage, researchLimit }));
+    app.use('/api', routes.createRoutes(auth, {
+        answerQuestion, explainDecision: explain, researchAccess, usage, researchLimit,
+        postQueries, authRouter,
+        /* Read once here: what this deployment's data is. The question cap
+           keeps its default in the edge. */
+        source: settings.source
+    }));
 
     // Serve the app itself so the login cookie works (file:// pages cannot keep one).
     // Only the folders the page needs are public: server code, node_modules,
@@ -105,4 +134,4 @@ function createApp({
     return app;
 }
 
-module.exports = { createApp, settings };
+module.exports = { createApp, settings, createStore, buildStore };

@@ -14,9 +14,15 @@ const dns = require('dns').promises;
 const express = require('express');
 
 /* Accounts and sessions sit either in the local JSON file or in the hosted
-   database — this picks the plug once, from the one settings file. */
+   database. This module no longer picks the plug itself: composition builds
+   the account store and hands it in through the exported factory below, so
+   loading this file decides nothing. The ready-made default is kept for
+   callers that only want the routes. */
 const { createAccountStore, SESSION_TTL, USERS_FILE, DATA_DIR } = require('./store/account-store');
-const accounts = createAccountStore();
+
+/* The account store arrives from composition before any request is served.
+   Nothing is chosen here at load time. */
+let accounts = null;
 
 /* ------------------------------ passwords -------------------------------- */
 function hashPassword(password) {
@@ -680,8 +686,16 @@ router.get('/google/callback', async (req, res) => {
 /* The account's own immutable id — the same key history is filed under, so a
    rule that must not depend on an email (the research pilot list) asks for it
    here. It is null when the account cannot be read. */
+/* Composition hands the account store in here before the app listens, then
+   uses the router it returns. The handlers above read `accounts` at request
+   time, so assigning it once is enough. */
+function createAuthRouter({ accountStore = createAccountStore() } = {}) {
+    accounts = accountStore;
+    return router;
+}
+
 module.exports = {
-    router, checkEmail, currentUser, getResearchRun, saveResearchRun, accountId: historyKey,
+    router, createAuthRouter, checkEmail, currentUser, getResearchRun, saveResearchRun, accountId: historyKey,
     countResearchAttempts: (accountId, since) => accounts.countResearchAttempts(accountId, since),
     addResearchAttempt: accountId => accounts.addResearchAttempt(accountId)
 };
