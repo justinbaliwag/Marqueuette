@@ -61,7 +61,35 @@ const recentNewsPattern = /\b(?:(?:past|last|previous)\s+(?:\d{1,3}\s*hours?|day
 const explicitEventDate = /\b(?:\d{4}-\d{2}-\d{2}|(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}|\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December))\b/i;
 const absenceClaim = /\b(?:no|not|nothing|none|never|without|neither)\b[^.]{0,60}\b(?:news|announce\w*|coverage|reports?|reporting|releases?)\b/i;
 /* Sensory or taste judgments no connected source measures. */
-const subjectivePattern = /\b(?:crunch(?:y|ier|iest|iness)?|crisp(?:y|ier|iest|iness)?|tast(?:y|ier|iest|ing|es)|tastes? better|delicious|flavou?r(?:s|ful)?|juic(?:y|ier|iest)|yumm(?:y|ier|iest)|tender(?:er|est)?|best[\s-]tasting|better[\s-]tasting)\b/i;
+const tastePattern = /\b(?:crunch(?:y|ier|iest|iness)?|crisp(?:y|ier|iest|iness)?|tast(?:y|ier|iest|ing|es)|tastes? better|delicious|flavou?r(?:s|ful)?|juic(?:y|ier|iest)|yumm(?:y|ier|iest)|tender(?:er|est)?|best[\s-]tasting|better[\s-]tasting)\b/i;
+/* Qualities our connected sources do measure (article views, usage share, dates
+   and counts). A question asking for one of these is measured, not judged. */
+const measuredQualityPattern = /\b(?:popular\w*|page[\s-]?views?|views?|viewed|attention|interest\w*|traffic|readership|usage|users?|installs?|installed|downloads?|subscribers?|revenues?|profits?|sales?|sold|sells?)\b/i;
+/* Words that follow "more"/"most" without naming a quality being judged. */
+const judgedWordSkip = new Set(['than', 'about', 'once', 'often', 'over', 'days', 'hours', 'years', 'times', 'people']);
+
+/* A judgment no connected source measures, in any domain: taste and texture,
+   or a general superlative such as "which is best", "more livable". Kept as a
+   code rule so every domain is covered without asking the planner to decide. */
+function judgmentIn(question) {
+    if (measuredQualityPattern.test(question)) return null;
+    const taste = question.match(tastePattern)?.[0];
+    if (taste) return { term: taste.toLowerCase(), kind: 'taste' };
+    const plain = question.match(/\b(?:best|better|nicest|nicer|worst|worse)\b/i)?.[0];
+    if (plain) return { term: plain.toLowerCase(), kind: 'quality' };
+    const compared = question.match(/\b(?:more|most|less|least)\s+([\p{L}]{3,})/u);
+    if (compared && !judgedWordSkip.has(compared[1].toLowerCase())) {
+        return { term: compared[1].toLowerCase(), kind: 'quality' };
+    }
+    return null;
+}
+
+function judgmentNotice(judgment) {
+    const tail = ' so the evidence cannot name a winner on that. Any findings shown are related background only.';
+    return judgment.kind === 'taste'
+        ? 'No connected source measures ' + judgment.term + ' or other taste and texture judgments,' + tail
+        : 'No connected source measures ' + judgment.term + ', which is a judgment rather than a measured figure,' + tail;
+}
 /* Short words that appear in almost any sentence, so sharing one with a quote
    says nothing about whether the quote supports a claim. */
 const fillerWords = new Set(['than', 'that', 'this', 'with', 'from', 'have', 'more', 'also', 'which', 'their', 'they', 'were', 'been',
@@ -286,11 +314,8 @@ function createQuestionAnswer({ generate, search, loadExtracts, loadFacts, searc
             searchDiscussions(term, { aspect, sinceDays: evidenceDays || 0 })));
         const pageviewDays = Number.isInteger(requestedDays) && requestedDays > 0 ? Math.min(requestedDays, 90) : 30;
         const notices = [];
-        const subjective = question.match(subjectivePattern)?.[0];
-        if (subjective) {
-            notices.push('No connected source measures ' + subjective.toLowerCase()
-                + ' or other taste and texture judgments, so the evidence cannot name a winner on that. Any findings shown are related background only.');
-        }
+        const judgment = judgmentIn(question);
+        if (judgment) notices.push(judgmentNotice(judgment));
         if (pageviewTitles.length && Number.isInteger(requestedDays) && requestedDays > 90) notices.push('Wikimedia comparisons cover at most 90 days. The chart uses the latest 90.');
         if (unsupported.length) notices.push(metricNotice(unsupported, true));
         const attentionRequested = Boolean(compareAttention && pageviewTitles.length);
@@ -481,7 +506,7 @@ function createQuestionAnswer({ generate, search, loadExtracts, loadFacts, searc
         const citedIds = new Set([...findings, ...recommendations].flatMap(item => item.citations));
         return {
             status: !findings.length && !attention ? 'insufficient'
-                : missingSources || oneSided || verified.limited || !answer || (newsFocused && evidenceDays > 1) || subjective
+                : missingSources || oneSided || verified.limited || !answer || (newsFocused && evidenceDays > 1) || judgment
                     ? 'partial' : 'answered',
             sources: sources.filter(source => citedIds.has(source.id)),
             findings,
@@ -489,7 +514,7 @@ function createQuestionAnswer({ generate, search, loadExtracts, loadFacts, searc
             chart,
             overviewSources,
             notice: notices.join(' ') || undefined,
-            subjectiveTerm: subjective?.toLowerCase(),
+            subjectiveTerm: judgment?.term,
             recommendations
         };
     }

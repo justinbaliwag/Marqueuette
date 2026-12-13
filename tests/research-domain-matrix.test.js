@@ -79,7 +79,7 @@ for (const row of DOMAINS) {
     });
 }
 
-test('a subjective superlative in any domain gets the "no source can name a winner" notice', { todo: 'Phase 3: replace the food-only subjectivePattern with the planner question type' }, async () => {
+test('a subjective superlative in any domain gets the "no source can name a winner" notice', async () => {
     for (const question of ['Which smells best, Rhode or Rare Beauty?', 'Is Cebu City or Davao City more livable?', 'Is Figma or Sketch more intuitive?']) {
         const row = DOMAINS.find(d => question.includes(d.entities[0]));
         const result = await pipeline(row)(question);

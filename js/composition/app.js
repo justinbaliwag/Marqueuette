@@ -45,8 +45,16 @@
         const sourceInfo = ports.assertPort('SourceInfo',
             adapters.createSourceInfo());
 
+        /* What the browser remembers: the one place that picks where. */
+        const preferences = ports.assertPort('KeyValueStore', adapters.createLocalStore());
+        const tabStore = ports.assertPort('KeyValueStore', adapters.createTabStore());
+        const usage = ports.assertPort('UsageGateway', adapters.createUsageGateway());
+
         const W = root.WST;
         W.source = source;
+        W.preferences = preferences;
+        W.tabStore = tabStore;
+        W.usage = usage;
         W.compare = compare;
         W.explain = explain;
         W.account = account;
